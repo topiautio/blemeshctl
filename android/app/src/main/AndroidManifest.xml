@@ -53,6 +53,12 @@
         <activity
             android:name=".ui.TargetActivity"
             android:exported="false" />
+        <activity
+            android:name=".ui.AutomationsActivity"
+            android:exported="false" />
+        <activity
+            android:name=".ui.TimerActivity"
+            android:exported="false" />
         <service
             android:name=".timer.TimerService"
             android:exported="false"

@@ -293,6 +293,7 @@ class TargetActivity : BaseActivity() {
         }
         editGroupButton.setOnClickListener { currentGroup()?.let { group -> dialogs.editGroup(group, ::onGroupSaved) } }
         findViewById<View>(R.id.menuButton).setOnClickListener(::showMenu)
+        findViewById<View>(R.id.timerButton).setOnClickListener { startActivity(TimerActivity.intent(this, target)) }
         deleteGroupButton.setOnClickListener {
             currentGroup()?.let { group -> dialogs.confirmDeleteGroup(group) { finish() } }
         }

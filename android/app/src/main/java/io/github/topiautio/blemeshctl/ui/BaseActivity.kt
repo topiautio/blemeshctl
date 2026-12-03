@@ -1,12 +1,15 @@
 package io.github.topiautio.blemeshctl.ui
 
+import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.AlertDialog
 import android.bluetooth.BluetoothAdapter
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.graphics.drawable.GradientDrawable
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -173,6 +176,12 @@ abstract class BaseActivity : Activity() {
             onBluetoothReady()
         }
     }
+
+    /** Notifications were asked for once and refused, so timers run without them. */
+    protected fun notificationsHidden(): Boolean =
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED &&
+            controller.settings.askedNotifications
 
     /** A small rounded colour sample with an outline, so white stays visible on a white card. */
     protected fun swatch(rgb: Int, radiusDp: Int): GradientDrawable = GradientDrawable().apply {

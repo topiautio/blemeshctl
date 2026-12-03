@@ -102,6 +102,18 @@
         <item name="android:drawableTint">@color/text_destructive</item>
     </style>
 
+    <!-- A quiet text action such as Lisätietoja. -->
+    <style name="Widget.BleMeshCtl.TextButton" parent="@android:style/Widget.Material.Button.Borderless">
+        <item name="android:textColor">@color/text_accent</item>
+        <item name="android:textSize">15sp</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:minHeight">48dp</item>
+        <item name="android:minWidth">48dp</item>
+        <item name="android:paddingStart">8dp</item>
+        <item name="android:paddingEnd">8dp</item>
+    </style>
+
     <!-- A scene or preset value; Chip.Add adds a new one. -->
     <style name="Widget.BleMeshCtl.Chip" parent="Widget.BleMeshCtl.Button">
         <item name="android:background">@drawable/bg_chip</item>
@@ -129,6 +141,17 @@
         <item name="android:minHeight">42dp</item>
         <item name="android:paddingStart">12dp</item>
         <item name="android:paddingEnd">12dp</item>
+    </style>
+
+    <!-- A single-choice chip; ChoiceChips keeps one of a row checked. Wraps where a RadioGroup cannot. -->
+    <style name="Widget.BleMeshCtl.ChoiceChip" parent="Widget.BleMeshCtl.Segment">
+        <item name="android:background">@drawable/bg_chip_choice</item>
+        <item name="android:fontFamily">sans-serif</item>
+        <item name="android:minHeight">48dp</item>
+        <item name="android:paddingStart">18dp</item>
+        <item name="android:paddingEnd">18dp</item>
+        <item name="android:singleLine">true</item>
+        <item name="android:ellipsize">end</item>
     </style>
 
     <style name="Widget.BleMeshCtl.IconButton" parent="@android:style/Widget.Material.ImageButton">

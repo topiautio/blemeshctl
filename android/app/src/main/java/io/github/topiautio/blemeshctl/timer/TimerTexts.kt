@@ -83,6 +83,10 @@ class TimerTexts(
         detail = if (record.state.isActive) progress(record) else outcome(record),
     )
 
+    /** The second line of a timer's card: its target and fire time. The card shows the state as a badge. */
+    fun cardMeta(record: TimerRecord): String =
+        text.get(R.string.timer_card_meta, record.target, clock(record.fireAtMillis))
+
     /** Progress of a running timer; null while it waits for its fire time. */
     fun progress(record: TimerRecord): String? {
         if (record.state != TimerState.RUNNING) return null

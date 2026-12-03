@@ -192,6 +192,38 @@
     <string name="light_details_pending">Osoite %1$s · tiedot päivittyvät, kun yhteys avautuu.</string>
     <string name="scene_actions">Kohtauksen toiminnot</string>
 
+    <!-- Automaatiot: timers. -->
+    <string name="automations_title">Automaatiot</string>
+    <string name="timers_heading">Ajastimet</string>
+    <string name="new_timer">Uusi ajastin</string>
+    <string name="timer_card_meta">%1$s · %2$s</string>
+    <string name="cancel_timer_named">Peruuta ajastin %1$s</string>
+    <string name="automations_caveat">Ajastimet toimivat taustapalvelussa, mutta katoavat, jos puhelin käynnistetään uudelleen tai sovellus pysäytetään väkisin. Käsin lähetetyt komennot samalle valolle voivat häiritä. Pidä auringonnousun rinnalla varaherätys.</string>
+    <string name="more_info">Lisätietoja</string>
+    <string name="timer_info_title">Ajastimista</string>
+    <string name="schedule_action">Ajasta…</string>
+
+    <!-- The timer form. -->
+    <string name="timer_target_label">Kohde</string>
+    <string name="timer_action_label">Toiminto</string>
+    <string name="timer_delay_label">Viive</string>
+    <string name="timer_no_targets">Ei valoja eikä ryhmiä. Skannaa valot ensin etusivulla.</string>
+    <string name="timer_no_scenes_help">Ei tallennettuja kohtauksia. Tallenna kohtaus valon tai ryhmän näkymässä.</string>
+    <string name="duration_minutes">%1$d min</string>
+    <string name="duration_hours">%1$d h</string>
+    <string name="duration_custom">Muu…</string>
+    <string name="timer_fade_colour_label">Väri</string>
+    <string name="timer_fade_colour_option">Väri</string>
+    <string name="timer_fade_white_option">Valkoinen %1$d K</string>
+    <string name="change_colour">Vaihda…</string>
+    <string name="change_colour_description">Vaihda himmennyksen väri</string>
+    <string name="timer_fade_colour_title">Himmennyksen väri</string>
+    <string name="choose">Valitse</string>
+    <string name="timer_duration_label">Kesto</string>
+    <string name="timer_fade_levels_label">Kirkkaus</string>
+    <string name="timer_wake_label">Herätysaika</string>
+    <string name="timer_wake_button">Herätysaika %1$s. Vaihda napauttamalla.</string>
+
     <!-- Dialogs for names, groups and scenes. -->
     <string name="rename_light_title">Nimeä valo %1$s</string>
     <string name="group_needs_lights">Skannaa ensin valot, jotta ne voi lisätä ryhmään.</string>
