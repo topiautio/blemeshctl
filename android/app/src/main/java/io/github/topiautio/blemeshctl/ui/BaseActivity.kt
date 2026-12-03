@@ -54,15 +54,21 @@ abstract class BaseActivity : Activity() {
     private var workText: TextView? = null
     private var stopButton: Button? = null
     private var fullStatus: String? = null
+    private var pureBlackApplied = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         // The window background and system bar colours are read when the decor is installed,
         // so the theme has to be chosen before the activity is created.
-        if (isNightMode() && SharedPreferencesControlStore(this).pureBlack) {
-            setTheme(R.style.Theme_BleMeshCtl_PureBlack)
-        }
+        pureBlackApplied = wantsPureBlack(SharedPreferencesControlStore(this).pureBlack)
+        if (pureBlackApplied) setTheme(R.style.Theme_BleMeshCtl_PureBlack)
         super.onCreate(savedInstanceState)
         controller = ControlHub.attach(this)
+    }
+
+    override fun onRestart() {
+        super.onRestart()
+        // The setting may have changed on the settings screen while this one was hidden.
+        applyThemeIfChanged()
     }
 
     override fun onContentChanged() {
@@ -177,6 +183,12 @@ abstract class BaseActivity : Activity() {
         }
     }
 
+    /** Draw the screen again when the pure black setting no longer matches the theme it was drawn with. */
+    protected fun applyThemeIfChanged() {
+        // The shared controller outlives the recreation, so connections and running work carry on.
+        if (wantsPureBlack(controller.settings.pureBlack) != pureBlackApplied) recreate()
+    }
+
     /** Notifications were asked for once and refused, so timers run without them. */
     protected fun notificationsHidden(): Boolean =
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
@@ -201,6 +213,8 @@ abstract class BaseActivity : Activity() {
             .setPositiveButton(R.string.close, null)
             .show()
     }
+
+    private fun wantsPureBlack(setting: Boolean): Boolean = setting && isNightMode()
 
     private fun isNightMode(): Boolean =
         (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES

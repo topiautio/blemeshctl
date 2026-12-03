@@ -190,7 +190,11 @@ class TargetActivity : BaseActivity() {
         text = scene.name
         setOnClickListener { applyScene(scene) }
         setOnLongClickListener {
-            dialogs.sceneActions(scene, onApply = { applyScene(scene) }, onOpenInEditor = null)
+            dialogs.sceneActions(
+                scene,
+                onApply = { applyScene(scene) },
+                onOpenInEditor = { startActivity(ScriptActivity.intent(this@TargetActivity, scene = scene.name)) },
+            )
             true
         }
         accessibilityDelegate = object : View.AccessibilityDelegate() {

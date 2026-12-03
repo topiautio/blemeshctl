@@ -3,6 +3,7 @@ package io.github.topiautio.blemeshctl.ui
 import android.app.AlertDialog
 import android.content.Context
 import android.content.Intent
+import android.graphics.Typeface
 import android.os.Bundle
 import android.view.View
 import android.widget.Button
@@ -17,7 +18,8 @@ import io.github.topiautio.blemeshctl.timer.TimerState
 import io.github.topiautio.blemeshctl.timer.TimerTexts
 
 /**
- * Automaatiot: every timer of the background service as a card, with cancel and clear.
+ * Automaatiot: every timer of the background service as a card, with cancel and clear, and the
+ * scripts that open in the editor.
  *
  * A card shows what was scheduled and what the service sent and had acknowledged, never a light's
  * physical state.
@@ -29,6 +31,7 @@ class AutomationsActivity : BaseActivity() {
     private lateinit var noTimersText: TextView
     private lateinit var clearButton: Button
     private lateinit var notificationNote: TextView
+    private lateinit var scriptList: LinearLayout
     private var renderedTimers: List<TimerRecord>? = null
 
     // The service reports progress from its own threads.
@@ -42,10 +45,12 @@ class AutomationsActivity : BaseActivity() {
         noTimersText = findViewById(R.id.noTimersText)
         clearButton = findViewById(R.id.clearButton)
         notificationNote = findViewById(R.id.notificationNote)
+        scriptList = findViewById(R.id.scriptList)
 
         findViewById<View>(R.id.backButton).setOnClickListener { finish() }
         findViewById<View>(R.id.newTimerButton).setOnClickListener { startActivity(TimerActivity.intent(this, null)) }
         clearButton.setOnClickListener { registry.clear() }
+        findViewById<View>(R.id.openFileButton).setOnClickListener { startActivity(ScriptActivity.intent(this, openFile = true)) }
         findViewById<View>(R.id.moreInfoButton).setOnClickListener { showInfo() }
     }
 
@@ -54,6 +59,8 @@ class AutomationsActivity : BaseActivity() {
         registry.addListener(timerListener)
         renderTimers(registry.list())
         notificationNote.visibility = if (notificationsHidden()) View.VISIBLE else View.GONE
+        // The editor may have changed the saved script.
+        renderScripts()
     }
 
     override fun onStop() {
@@ -107,6 +114,37 @@ class AutomationsActivity : BaseActivity() {
             }
         }
         return card
+    }
+
+    private fun renderScripts() {
+        scriptList.removeAllViews()
+        val firstLine = (controller.settings.script ?: getString(R.string.default_script))
+            .lineSequence()
+            .map { it.trim() }
+            .firstOrNull { it.isNotEmpty() }
+        scriptList.addView(
+            scriptRow(getString(R.string.own_script), firstLine ?: getString(R.string.own_script_empty), code = firstLine != null) {
+                startActivity(ScriptActivity.intent(this))
+            },
+        )
+        for (example in ScriptActivity.Example.entries) {
+            scriptList.addView(
+                scriptRow(getString(example.label), getString(R.string.example_script)) {
+                    startActivity(ScriptActivity.intent(this, example = example))
+                },
+            )
+        }
+    }
+
+    private fun scriptRow(title: String, subtitle: String, code: Boolean = false, open: () -> Unit): View {
+        val row = layoutInflater.inflate(R.layout.item_script_row, scriptList, false)
+        row.findViewById<TextView>(R.id.rowTitle).text = title
+        row.findViewById<TextView>(R.id.rowSubtitle).apply {
+            text = subtitle
+            if (code) typeface = Typeface.MONOSPACE
+        }
+        row.setOnClickListener { open() }
+        return row
     }
 
     private fun showInfo() {

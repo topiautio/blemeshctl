@@ -94,7 +94,7 @@ class LibraryDialogs(private val activity: Activity, private val controller: Lig
         }
     }
 
-    /** What a long press on a scene offers; [onOpenInEditor] is left out when it is null. */
+    /** What a long press on a scene offers; Avaa editoriin is left out when [onOpenInEditor] is null. */
     fun sceneActions(scene: Scene, onApply: () -> Unit, onOpenInEditor: (() -> Unit)?) {
         val actions = mutableListOf<Pair<Int, () -> Unit>>(
             R.string.scene_apply to onApply,

@@ -224,6 +224,34 @@
     <string name="timer_wake_label">Herätysaika</string>
     <string name="timer_wake_button">Herätysaika %1$s. Vaihda napauttamalla.</string>
 
+    <!-- Automaatiot: scripts. -->
+    <string name="scripts_heading">Skriptit</string>
+    <string name="own_script">Oma skripti</string>
+    <string name="own_script_empty">Tyhjä</string>
+    <string name="example_script">Esimerkki</string>
+    <string name="open_script_file">Avaa tiedosto…</string>
+
+    <!-- The script editor. -->
+    <string name="script_title">Skripti</string>
+    <string name="script_editor_hint">.blemesh-skripti, esim. on</string>
+    <string name="load_example">Esimerkki: %1$s</string>
+    <string name="save_as_scene">Tallenna kohtauksena…</string>
+    <string name="replace_script_title">Korvataanko skripti?</string>
+    <string name="replace_script_message">Editorissa oleva skripti korvataan, eikä sitä voi palauttaa. Mitään ei lähetetä valoihin.</string>
+    <string name="replace">Korvaa</string>
+    <string name="example_loaded">Esimerkki %1$s ladattiin editoriin. Sitä ei ole vielä ajettu.</string>
+    <string name="script_file_opened">Skripti avattiin editoriin. Se tarkistetaan vasta, kun painat Aja skripti.</string>
+    <string name="scene_opened_in_editor">Kohtaus \'%1$s\' avattiin editoriin. Sitä ei ole ajettu.</string>
+    <string name="script_file_unreadable">Tiedostoa ei voitu lukea.</string>
+    <plurals name="script_file_too_large">
+        <item quantity="one">Skriptitiedosto on liian suuri: enintään %1$d merkki.</item>
+        <item quantity="other">Skriptitiedosto on liian suuri: enintään %1$d merkkiä.</item>
+    </plurals>
+
+    <!-- Settings. -->
+    <string name="settings_title">Asetukset</string>
+    <string name="mesh_credentials_help">Valot hyväksyvät yhteyden vain oikealla mesh-nimellä ja salasanalla. Tunnukset tallennetaan vain tähän puhelimeen, eikä niitä varmuuskopioida.</string>
+
     <!-- Dialogs for names, groups and scenes. -->
     <string name="rename_light_title">Nimeä valo %1$s</string>
     <string name="group_needs_lights">Skannaa ensin valot, jotta ne voi lisätä ryhmään.</string>
