@@ -49,14 +49,57 @@ class ThemeColorsTests {
             "window_background" to black.getValue("black_background"),
             "status_background" to black.getValue("black_surface"),
             "editor_background" to black.getValue("black_surface"),
+            "card_background" to black.getValue("black_surface"),
+            "control_background" to black.getValue("black_background"),
+        )
+        val texts = listOf("text_primary", "text_secondary", "warning_text", "accent", "destructive")
+        val backgrounds = listOf(
+            "window_background",
+            "status_background",
+            "editor_background",
+            "card_background",
+            "control_background",
         )
         for ((mode, palette) in listOf("day" to day, "night" to night, "pure black" to pureBlack)) {
-            for (text in listOf("text_primary", "text_secondary", "warning_text", "accent")) {
-                for (background in listOf("window_background", "status_background", "editor_background")) {
+            for (text in texts) {
+                for (background in backgrounds) {
                     val ratio = contrast(palette.getValue(text), palette.getValue(background))
                     assertTrue("$mode $text on $background is only $ratio:1", ratio >= 4.5)
                 }
             }
+            val onAccent = contrast(palette.getValue("on_accent"), palette.getValue("accent"))
+            assertTrue("$mode on_accent on accent is only $onAccent:1", onAccent >= 4.5)
+        }
+    }
+
+    @Test
+    fun pureBlackReplacesEveryThemedBackground() {
+        // A background attribute the pure black theme forgets stays dark green on black.
+        val styles = parse(File(resources, "values/styles.xml")).getElementsByTagName("style")
+        fun items(name: String): Set<String> {
+            val style = (0 until styles.length).map { styles.item(it) as Element }.single { it.getAttribute("name") == name }
+            val items = style.getElementsByTagName("item")
+            return (0 until items.length).map { (items.item(it) as Element).getAttribute("name") }.toSet()
+        }
+        val attrs = parse(File(resources, "values/attrs.xml")).getElementsByTagName("attr")
+        val backgrounds = (0 until attrs.length).map { (attrs.item(it) as Element).getAttribute("name") }
+            .filter { it.endsWith("Background") }
+        assertTrue(backgrounds.isNotEmpty())
+        assertTrue(items("Theme.BleMeshCtl").containsAll(backgrounds))
+        assertTrue(items("Theme.BleMeshCtl.PureBlack").containsAll(backgrounds))
+    }
+
+    @Test
+    fun iconsFollowTheTextColour() {
+        // An icon without a tint draws white on the light theme; notification icons must stay white.
+        val icons = File(resources, "drawable").listFiles { file ->
+            file.name.startsWith("ic_") && file.name != "ic_launcher.xml" && !file.name.startsWith("ic_stat_")
+        }.orEmpty()
+        assertTrue(icons.isNotEmpty())
+        for (icon in icons) {
+            val root = parse(icon).documentElement
+            assertEquals(icon.name, "vector", root.tagName)
+            assertEquals(icon.name, "@color/text_primary", root.getAttribute("android:tint"))
         }
     }
 
