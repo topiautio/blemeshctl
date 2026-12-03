@@ -13,6 +13,9 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.text.SpannableString
+import android.text.Spanned
+import android.text.style.ForegroundColorSpan
 import android.view.View
 import android.view.WindowManager
 import android.widget.Button
@@ -155,6 +158,15 @@ abstract class BaseActivity : Activity() {
         return true
     }
 
+    /** No other command, script or scene is running and Bluetooth can be used; otherwise say why. */
+    protected fun readyToSend(): Boolean {
+        if (controller.state.busy) {
+            controller.postStatus(getString(R.string.timer_busy))
+            return false
+        }
+        return ensureBluetooth()
+    }
+
     protected fun requestBluetoothPermission() {
         requestPermissions(AndroidBluetoothAccess.permissions(), REQUEST_BLUETOOTH_PERMISSIONS)
     }
@@ -201,6 +213,20 @@ abstract class BaseActivity : Activity() {
         cornerRadius = dp(radiusDp).toFloat()
         setColor(OPAQUE or rgb)
         setStroke(dp(1).coerceAtLeast(1), getColor(R.color.text_secondary))
+    }
+
+    /** Colour the [part] of [text] that tells the connection status. */
+    protected fun toned(part: String, text: String, tone: ControlTexts.Tone): CharSequence {
+        val colour = when (tone) {
+            ControlTexts.Tone.GOOD -> R.color.accent
+            ControlTexts.Tone.WARNING -> R.color.warning_text
+            ControlTexts.Tone.NEUTRAL -> return text
+        }
+        val start = text.indexOf(part)
+        if (start < 0) return text
+        return SpannableString(text).apply {
+            setSpan(ForegroundColorSpan(getColor(colour)), start, start + part.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
     }
 
     protected fun dp(value: Int): Int = (value * resources.displayMetrics.density).roundToInt()

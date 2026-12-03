@@ -229,11 +229,7 @@ class TimerActivity : BaseActivity() {
         when (val result = ScheduleBuilder.build(input, System.currentTimeMillis())) {
             is ScheduleResult.Invalid -> showProblem(result)
             is ScheduleResult.Ready -> {
-                if (controller.state.busy) {
-                    controller.postStatus(getString(R.string.timer_busy))
-                    return
-                }
-                if (!ensureBluetooth()) return
+                if (!readyToSend()) return
                 if (controller.scheduleTimer(target, result.plan)) afterScheduled()
             }
         }

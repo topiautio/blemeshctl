@@ -5,9 +5,6 @@ import android.content.Intent
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.text.SpannableString
-import android.text.Spanned
-import android.text.style.ForegroundColorSpan
 import android.view.View
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.Button
@@ -151,20 +148,6 @@ class TargetActivity : BaseActivity() {
         metaText.text = toned(summary, texts.groupMeta(group.members.size, link), texts.tone(link))
         lockText.visibility = if (link.timer) View.VISIBLE else View.GONE
         detailsText.text = getString(R.string.group_members_line, group.members.joinToString { controller.displayName(it) })
-    }
-
-    /** Colour the [part] of [text] that tells the connection status. */
-    private fun toned(part: String, text: String, tone: ControlTexts.Tone): CharSequence {
-        val colour = when (tone) {
-            ControlTexts.Tone.GOOD -> R.color.accent
-            ControlTexts.Tone.WARNING -> R.color.warning_text
-            ControlTexts.Tone.NEUTRAL -> return text
-        }
-        val start = text.indexOf(part)
-        if (start < 0) return text
-        return SpannableString(text).apply {
-            setSpan(ForegroundColorSpan(getColor(colour)), start, start + part.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-        }
     }
 
     private fun renderScenes(scenes: List<Scene>, busy: Boolean) {
@@ -348,7 +331,7 @@ class TargetActivity : BaseActivity() {
     }
 
     private fun applyScene(scene: Scene) {
-        if (!ready()) return
+        if (!readyToSend()) return
         controller.applyScene(target, scene)
     }
 
@@ -364,17 +347,8 @@ class TargetActivity : BaseActivity() {
     }
 
     private fun send(command: QuickCommand) {
-        if (!ready()) return
+        if (!readyToSend()) return
         controller.send(target, command)
-    }
-
-    /** Bluetooth can be used and no other command, script or scene is running. */
-    private fun ready(): Boolean {
-        if (controller.state.busy) {
-            controller.postStatus(getString(R.string.timer_busy))
-            return false
-        }
-        return ensureBluetooth()
     }
 
     private fun updateModeVisibility() {

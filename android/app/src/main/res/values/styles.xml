@@ -18,7 +18,7 @@
         <item name="controlBackground">@color/control_background</item>
     </style>
 
-    <!-- Pure black for AMOLED screens; MainActivity applies it only in night mode. -->
+    <!-- Pure black for AMOLED screens; BaseActivity applies it only in night mode. -->
     <style name="Theme.BleMeshCtl.PureBlack">
         <item name="android:windowBackground">@color/black_background</item>
         <item name="android:colorBackground">@color/black_background</item>

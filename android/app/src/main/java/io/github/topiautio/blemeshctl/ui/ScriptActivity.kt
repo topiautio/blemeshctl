@@ -147,11 +147,7 @@ class ScriptActivity : BaseActivity() {
             controller.showError(exception)
             return
         }
-        if (controller.state.busy) {
-            controller.postStatus(getString(R.string.timer_busy))
-            return
-        }
-        if (!ensureBluetooth()) return
+        if (!readyToSend()) return
         saveScript()
         controller.runScript(target, program)
     }
