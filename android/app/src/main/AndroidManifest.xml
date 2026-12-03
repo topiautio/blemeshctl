@@ -50,6 +50,9 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <activity
+            android:name=".ui.TargetActivity"
+            android:exported="false" />
         <service
             android:name=".timer.TimerService"
             android:exported="false"

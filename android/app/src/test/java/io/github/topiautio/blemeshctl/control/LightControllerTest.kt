@@ -19,6 +19,7 @@ import io.github.topiautio.blemeshctl.timer.TimerSummary
 import io.github.topiautio.blemeshctl.timer.TimerTexts
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
@@ -193,6 +194,7 @@ private class Bench {
     )
 }
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class LightControllerTests {
     @Test
     fun aCommandToOneLightIsAcknowledgedAndRemembersTheLight() = runTest {

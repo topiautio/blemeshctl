@@ -170,6 +170,9 @@ class LightController(
 
     fun displayName(address: String): String = library.displayName(address)
 
+    /** The light's saved name, or null when it has none. */
+    fun alias(address: String): String? = library.alias(address)
+
     fun displayName(target: ControlTarget): String = when (target) {
         is ControlTarget.Light -> displayName(target.address)
         is ControlTarget.Group -> target.name
@@ -575,19 +578,19 @@ class LightController(
 
     fun saveScene(name: String, script: String): Scene {
         val scene = library.saveScene(name, script)
-        notifyChanged()
+        postStatus("Kohtaus '${scene.name}' tallennettiin. Sitä ei ole vielä ajettu.")
         return scene
     }
 
     fun renameScene(oldName: String, newName: String): Scene {
         val scene = library.renameScene(oldName, newName)
-        notifyChanged()
+        postStatus("Kohtaus '$oldName' on nyt '${scene.name}'.")
         return scene
     }
 
     fun deleteScene(name: String) {
         library.deleteScene(name)
-        notifyChanged()
+        postStatus("Kohtaus '$name' poistettiin.")
     }
 
     /** Close every connection and stop all work; the app's last screen has closed. */
