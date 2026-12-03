@@ -35,8 +35,9 @@ class ControlTexts(private val text: TextSource) {
         else -> text.get(R.string.link_unknown)
     }
 
-    /** `Yhdistetty · AA:BB:CC:DD:EE:FF` */
-    fun lightMeta(status: LinkStatus, address: String): String = text.get(R.string.meta_join, linkStatus(status), address)
+    /** `Yhdistetty · AA:BB:CC:DD:EE:FF`; only the status for an unnamed light, whose title is already its address. */
+    fun lightMeta(status: LinkStatus, address: String, named: Boolean = true): String =
+        if (named) text.get(R.string.meta_join, linkStatus(status), address) else linkStatus(status)
 
     /** `Ryhmä · 2 valoa · Yhdistetty` */
     fun groupMeta(size: Int, link: GroupLink): String =

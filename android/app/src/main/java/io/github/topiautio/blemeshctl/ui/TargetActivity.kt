@@ -135,7 +135,8 @@ class TargetActivity : BaseActivity() {
         val name = controller.displayName(address)
         titleText.text = name
         title = name
-        metaText.text = toned(texts.linkStatus(status), texts.lightMeta(status, address), texts.tone(status))
+        val meta = texts.lightMeta(status, address, named = controller.alias(address) != null)
+        metaText.text = toned(texts.linkStatus(status), meta, texts.tone(status))
         lockText.visibility = if (status == LinkStatus.TIMER) View.VISIBLE else View.GONE
         detailsText.text = state.light(address)?.info?.details() ?: getString(R.string.light_details_pending, address)
     }

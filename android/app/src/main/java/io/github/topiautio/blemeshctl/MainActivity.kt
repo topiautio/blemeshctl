@@ -180,7 +180,8 @@ class MainActivity : BaseActivity() {
                 is ControlTarget.Light -> {
                     val address = target.address.uppercase(Locale.ROOT)
                     val status = state.linkStatus(address)
-                    update(meta, toned(texts.linkStatus(status), texts.lightMeta(status, address), texts.tone(status)))
+                    val line = texts.lightMeta(status, address, named = controller.alias(address) != null)
+                    update(meta, toned(texts.linkStatus(status), line, texts.tone(status)))
                     controller.displayName(address)
                 }
                 is ControlTarget.Group -> {

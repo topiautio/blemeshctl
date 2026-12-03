@@ -78,6 +78,8 @@ class ControlTextsTests {
             text.expect(R.string.meta_join, text.expect(R.string.link_seen), "02:00:00:00:00:0A"),
             texts.lightMeta(LinkStatus.SEEN, "02:00:00:00:00:0A"),
         )
+        // An unnamed light's title is its address, so the line does not repeat it.
+        assertEquals(text.expect(R.string.link_seen), texts.lightMeta(LinkStatus.SEEN, "02:00:00:00:00:0A", named = false))
         val link = GroupLink(2, 0, connecting = false, unreachable = 0, timer = false)
         assertEquals(
             text.expect(R.string.meta_join, text.plural(R.plurals.group_size, 2, 2), text.expect(R.string.link_unknown)),
