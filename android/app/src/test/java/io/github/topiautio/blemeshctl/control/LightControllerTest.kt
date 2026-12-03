@@ -1,0 +1,516 @@
+package io.github.topiautio.blemeshctl.control
+
+import io.github.topiautio.blemeshctl.R
+import io.github.topiautio.blemeshctl.ble.CommandOutcomeUnknownException
+import io.github.topiautio.blemeshctl.ble.CommandReceipt
+import io.github.topiautio.blemeshctl.ble.ConnectionReceipt
+import io.github.topiautio.blemeshctl.ble.InitialConnectionException
+import io.github.topiautio.blemeshctl.ble.MeshCredentials
+import io.github.topiautio.blemeshctl.library.InMemoryLibraryStorage
+import io.github.topiautio.blemeshctl.library.LightLibrary
+import io.github.topiautio.blemeshctl.protocol.AdvertisementInfo
+import io.github.topiautio.blemeshctl.protocol.TelinkProtocol
+import io.github.topiautio.blemeshctl.script.BleMeshScript
+import io.github.topiautio.blemeshctl.timer.FakeTextSource
+import io.github.topiautio.blemeshctl.timer.TimerAction
+import io.github.topiautio.blemeshctl.timer.TimerPlan
+import io.github.topiautio.blemeshctl.timer.TimerSpec
+import io.github.topiautio.blemeshctl.timer.TimerSummary
+import io.github.topiautio.blemeshctl.timer.TimerTexts
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+private const val A = "02:00:00:00:00:0A"
+private const val B = "02:00:00:00:00:0B"
+private const val GROUP = "Both"
+private const val NOW = 1_000_000L
+
+private fun info(address: String) = AdvertisementInfo(
+    address = address,
+    name = "BleMesh",
+    meshUuid = 0x0211,
+    commandMacPrefix = 0L,
+    productUuid = 0,
+    status = 0,
+    meshAddress = 1,
+    rssi = -60,
+)
+
+private fun short(address: String) = address.takeLast(1)
+
+private fun describe(opcode: Int, parameters: ByteArray): String = when {
+    opcode == TelinkProtocol.COMMAND_ON_OFF && parameters.contentEquals(TelinkProtocol.onParameters()) -> "on"
+    opcode == TelinkProtocol.COMMAND_ON_OFF -> "off"
+    else -> "0x" + opcode.toString(16)
+}
+
+/** One fake connection; it logs to [Bench.events] and fails or blocks as the bench says. */
+private class FakeLink(private val name: String, private val bench: Bench) : LightLink {
+    override var connectedAddress: String? = null
+        private set
+
+    override suspend fun connect(
+        address: String,
+        cachedInfo: AdvertisementInfo?,
+        credentials: MeshCredentials,
+    ): ConnectionReceipt {
+        val reused = open(address, credentials)
+        return ConnectionReceipt(info(address), reused, cachedInfo != null)
+    }
+
+    override suspend fun send(
+        address: String,
+        cachedInfo: AdvertisementInfo?,
+        credentials: MeshCredentials,
+        opcode: Int,
+        parameters: ByteArray,
+    ): CommandReceipt {
+        val reused = open(address, credentials)
+        bench.gate?.await()
+        bench.sendFailures[address]?.let {
+            connectedAddress = null
+            throw it
+        }
+        bench.events += "$name send ${short(address)} ${describe(opcode, parameters)}"
+        return CommandReceipt(info(address), reused, cachedInfo != null)
+    }
+
+    private fun open(address: String, credentials: MeshCredentials): Boolean {
+        bench.credentials += credentials
+        if (connectedAddress == address) return true
+        connectedAddress = null
+        bench.connectFailures[address]?.let { throw it }
+        connectedAddress = address
+        bench.events += "$name open ${short(address)}"
+        return false
+    }
+
+    override suspend fun disconnect() {
+        bench.events += "$name disconnect"
+        connectedAddress = null
+    }
+
+    override fun shutdown() {
+        bench.events += "$name shutdown"
+        connectedAddress = null
+    }
+}
+
+private class FakeStore : ControlStore {
+    override var meshName = "TestMesh"
+    override var password = "test"
+    override var colour = "00ff00"
+    override var brightness = 100
+    override var script: String? = null
+    override var scriptGroup: String? = null
+    override var pureBlack = false
+    override var askedNotifications = false
+    var remembered: RememberedLight? = null
+
+    override fun lastLight(): RememberedLight? = remembered
+
+    override fun rememberLight(address: String, info: AdvertisementInfo?) {
+        remembered = RememberedLight(address, info)
+    }
+}
+
+private class FakeBluetooth : BluetoothAccess {
+    override val hasAdapter = true
+    var ready = true
+
+    override fun isReady(): Boolean = ready
+}
+
+private class FakeScanner : LightScanner {
+    var found: List<AdvertisementInfo> = emptyList()
+    var scans = 0
+
+    override suspend fun scan(): List<AdvertisementInfo> {
+        scans++
+        return found
+    }
+}
+
+private class FakeTimers : TimerGateway {
+    var locked: Set<String> = emptySet()
+    val scheduled = mutableListOf<TimerSpec>()
+    var failure: Exception? = null
+
+    override fun lockedAddresses(): Set<String> = locked
+
+    override fun schedule(spec: TimerSpec) {
+        failure?.let { throw it }
+        scheduled += spec
+        locked = locked + spec.target.addresses
+    }
+
+    override fun observe(onChange: () -> Unit): () -> Unit = {}
+}
+
+/** Everything a controller talks to, faked. */
+private class Bench {
+    val events = mutableListOf<String>()
+    val credentials = mutableListOf<MeshCredentials>()
+    val connectFailures = mutableMapOf<String, Exception>()
+    val sendFailures = mutableMapOf<String, Exception>()
+
+    /** While set, every write waits for it. */
+    var gate: CompletableDeferred<Unit>? = null
+    val store = FakeStore()
+    val bluetooth = FakeBluetooth()
+    val scanner = FakeScanner()
+    val timers = FakeTimers()
+    val texts = FakeTextSource()
+    val library = LightLibrary(InMemoryLibraryStorage())
+    private val main = FakeLink("main", this)
+
+    fun withGroup(): Bench = apply {
+        library.setAlias(A, "Desk")
+        library.setAlias(B, "Window")
+        library.saveGroup(GROUP, listOf(A, B))
+    }
+
+    fun controller(scope: CoroutineScope) = LightController(
+        scope = scope,
+        settings = store,
+        library = library,
+        bluetooth = bluetooth,
+        scanner = scanner,
+        mainLink = main,
+        newLink = { address -> FakeLink("group ${short(address)}", this) },
+        timers = timers,
+        texts = texts,
+        clock = { NOW },
+    )
+}
+
+class LightControllerTests {
+    @Test
+    fun aCommandToOneLightIsAcknowledgedAndRemembersTheLight() = runTest {
+        val bench = Bench()
+        val controller = bench.controller(this)
+
+        controller.send(ControlTarget.Light(A), QuickCommand.On)
+        assertTrue(controller.state.busy)
+        assertEquals(LinkStatus.CONNECTING, controller.state.linkStatus(A))
+        advanceUntilIdle()
+
+        val state = controller.state
+        assertEquals(listOf("main open A", "main send A on"), bench.events)
+        assertEquals(SentState("Päälle", null, SentOutcome.ACKNOWLEDGED, 1, 1, NOW), state.sent(ControlTarget.Light(A)))
+        assertEquals(A, state.lastUsed)
+        assertEquals(RememberedLight(A, info(A)), bench.store.remembered)
+        assertEquals(LinkStatus.CONNECTED, state.linkStatus(A))
+        assertFalse(state.busy)
+        assertEquals(MeshCredentials("TestMesh", "test"), bench.credentials.single())
+    }
+
+    @Test
+    fun aColourCommandRecordsTheColourItAskedFor() = runTest {
+        val bench = Bench()
+        val controller = bench.controller(this)
+
+        controller.send(ControlTarget.Light(A), QuickCommand.Colour(255, 128, 0, 40))
+        advanceUntilIdle()
+
+        assertEquals(listOf("main open A", "main send A 0xf1"), bench.events)
+        assertEquals(
+            SentState("Väri 40 %", 0xFF8000, SentOutcome.ACKNOWLEDGED, 1, 1, NOW),
+            controller.state.sent(ControlTarget.Light(A)),
+        )
+    }
+
+    @Test
+    fun aGroupCommandUsesOneLinkPerMemberAfterClosingTheSingleLightLink() = runTest {
+        val bench = Bench().withGroup()
+        val controller = bench.controller(this)
+        controller.send(ControlTarget.Light(A), QuickCommand.On)
+        advanceUntilIdle()
+        bench.events.clear()
+
+        controller.send(ControlTarget.Group(GROUP), QuickCommand.Off)
+        advanceUntilIdle()
+
+        assertEquals(
+            listOf("main disconnect", "group A open A", "group B open B", "group A send A off", "group B send B off"),
+            bench.events,
+        )
+        val state = controller.state
+        assertEquals(SentState("Pois", null, SentOutcome.ACKNOWLEDGED, 2, 2, NOW), state.sent(ControlTarget.Group(GROUP)))
+        assertEquals(SentOutcome.ACKNOWLEDGED, state.sent(ControlTarget.Light(B))?.outcome)
+        assertEquals(setOf(A, B), state.connected)
+        assertEquals(GroupLink(2, 2, connecting = false, unreachable = 0, timer = false), state.groupLink(state.group(GROUP)!!))
+    }
+
+    @Test
+    fun anUnreachableMemberMakesTheGroupResultPartial() = runTest {
+        val bench = Bench().withGroup()
+        bench.connectFailures[B] = InitialConnectionException("not found")
+        val controller = bench.controller(this)
+
+        controller.send(ControlTarget.Group(GROUP), QuickCommand.On)
+        advanceUntilIdle()
+
+        val state = controller.state
+        assertEquals(SentState("Päälle", null, SentOutcome.PARTIAL, 1, 2, NOW), state.sent(ControlTarget.Group(GROUP)))
+        assertEquals(SentOutcome.ACKNOWLEDGED, state.sent(ControlTarget.Light(A))?.outcome)
+        assertEquals(SentOutcome.FAILED, state.sent(ControlTarget.Light(B))?.outcome)
+        assertEquals(LinkStatus.UNREACHABLE, state.linkStatus(B))
+        assertTrue(state.status!!.text, state.status!!.text.contains("Window: ei tavoitettu yhdistettäessä"))
+    }
+
+    @Test
+    fun onlyOneOperationRunsAtATime() = runTest {
+        val bench = Bench()
+        val gate = CompletableDeferred<Unit>()
+        bench.gate = gate
+        val controller = bench.controller(this)
+
+        controller.send(ControlTarget.Light(A), QuickCommand.On)
+        runCurrent()
+        assertEquals(RunningWork(ControlTarget.Light(A), "Päälle", program = false), controller.state.work)
+        controller.send(ControlTarget.Light(B), QuickCommand.Off)
+        controller.scan()
+        gate.complete(Unit)
+        advanceUntilIdle()
+
+        assertEquals(listOf("main open A", "main send A on"), bench.events)
+        assertEquals(0, bench.scanner.scans)
+        assertNull(controller.state.work)
+        assertFalse(controller.state.busy)
+    }
+
+    @Test
+    fun theWarmConnectionOpensTheLastUsedLight() = runTest {
+        val bench = Bench()
+        bench.store.remembered = RememberedLight(A, info(A))
+        val controller = bench.controller(this)
+
+        controller.onScreenShown()
+        assertEquals(LinkStatus.CONNECTING, controller.state.linkStatus(A))
+        assertFalse(controller.state.busy)
+        advanceUntilIdle()
+
+        assertEquals(listOf("main open A"), bench.events)
+        assertEquals(LinkStatus.CONNECTED, controller.state.linkStatus(A))
+    }
+
+    @Test
+    fun theWarmConnectionLeavesALightThatATimerHolds() = runTest {
+        val bench = Bench()
+        bench.store.remembered = RememberedLight(A, info(A))
+        bench.timers.locked = setOf(A)
+        val controller = bench.controller(this)
+
+        controller.onScreenShown()
+        advanceUntilIdle()
+
+        assertTrue(bench.events.isEmpty())
+        assertEquals(LinkStatus.TIMER, controller.state.linkStatus(A))
+    }
+
+    @Test
+    fun aManualDisconnectIsNotUndoneByTheWarmConnection() = runTest {
+        val bench = Bench()
+        bench.store.remembered = RememberedLight(A, info(A))
+        val controller = bench.controller(this)
+        controller.onScreenShown()
+        advanceUntilIdle()
+
+        controller.disconnect()
+        advanceUntilIdle()
+        controller.onScreenShown()
+        controller.prepare(ControlTarget.Light(A))
+        advanceUntilIdle()
+        assertEquals(listOf("main open A", "main disconnect"), bench.events)
+
+        controller.send(ControlTarget.Light(A), QuickCommand.On)
+        advanceUntilIdle()
+        assertEquals(listOf("main open A", "main disconnect", "main open A", "main send A on"), bench.events)
+    }
+
+    @Test
+    fun openingAnotherLightMovesTheConnectionToIt() = runTest {
+        val bench = Bench()
+        bench.store.remembered = RememberedLight(A, info(A))
+        val controller = bench.controller(this)
+        controller.onScreenShown()
+        advanceUntilIdle()
+
+        controller.prepare(ControlTarget.Light(B))
+        advanceUntilIdle()
+
+        assertEquals(listOf("main open A", "main open B"), bench.events)
+        assertEquals(B, controller.state.lastUsed)
+        assertEquals(setOf(B), controller.state.connected)
+    }
+
+    @Test
+    fun anInterruptedWriteIsUncertainAndTheLightStillCountsAsReachable() = runTest {
+        val bench = Bench()
+        bench.sendFailures[A] = CommandOutcomeUnknownException("dropped")
+        val controller = bench.controller(this)
+
+        controller.send(ControlTarget.Light(A), QuickCommand.On)
+        advanceUntilIdle()
+
+        val state = controller.state
+        assertEquals(SentState("Päälle", null, SentOutcome.UNCERTAIN, 0, 1, NOW), state.sent(ControlTarget.Light(A)))
+        assertEquals(StatusMessage("Komennon lopputulos jäi epävarmaksi: dropped", true), state.status)
+        assertEquals(LinkStatus.UNKNOWN, state.linkStatus(A))
+    }
+
+    @Test
+    fun aLightThatCannotBeReachedIsMarkedUnreachable() = runTest {
+        val bench = Bench()
+        bench.connectFailures[A] = InitialConnectionException("not found")
+        val controller = bench.controller(this)
+
+        controller.send(ControlTarget.Light(A), QuickCommand.Off)
+        advanceUntilIdle()
+
+        val state = controller.state
+        assertEquals(SentState("Pois", null, SentOutcome.FAILED, 0, 1, NOW), state.sent(ControlTarget.Light(A)))
+        assertEquals(LinkStatus.UNREACHABLE, state.linkStatus(A))
+        assertTrue(bench.events.isEmpty())
+    }
+
+    @Test
+    fun stoppingAScriptRecordsItAsStoppedAndClosesTheConnection() = runTest {
+        val bench = Bench()
+        val controller = bench.controller(this)
+        val program = BleMeshScript.parse("loop:\n  on\n  wait 1s\n  off\n  wait 1s", "test.blemesh")
+
+        controller.runScript(ControlTarget.Light(A), program)
+        advanceTimeBy(2_500)
+        assertEquals(RunningWork(ControlTarget.Light(A), "Skripti", program = true), controller.state.work)
+        controller.stopProgram()
+        advanceUntilIdle()
+
+        val state = controller.state
+        assertEquals(
+            listOf("main open A", "main send A on", "main send A off", "main send A on", "main disconnect"),
+            bench.events,
+        )
+        assertEquals(SentState("Skripti", null, SentOutcome.STOPPED, 0, 1, NOW), state.sent(ControlTarget.Light(A)))
+        assertNull(state.work)
+        assertEquals("Skripti pysäytettiin ja BLE-yhteys katkaistaan.", state.status?.text)
+    }
+
+    @Test
+    fun schedulingATimerReleasesTheTargetsConnectionFirst() = runTest {
+        val bench = Bench()
+        val controller = bench.controller(this)
+        controller.send(ControlTarget.Light(A), QuickCommand.On)
+        advanceUntilIdle()
+        bench.events.clear()
+        val plan = TimerPlan(TimerSummary(TimerAction.OFF), "off\n", delaySeconds = 60, fireAtMillis = NOW + 60_000)
+
+        assertTrue(controller.scheduleTimer(ControlTarget.Light(A), plan))
+        advanceUntilIdle()
+
+        assertEquals(listOf("main disconnect"), bench.events)
+        val spec = bench.timers.scheduled.single()
+        assertEquals(setOf(A), spec.target.addresses)
+        assertFalse(spec.target.isGroup)
+        assertEquals(MeshCredentials("TestMesh", "test"), spec.credentials)
+        assertEquals(bench.texts.expect(R.string.timer_desc_off), spec.request.description)
+        assertEquals(LinkStatus.TIMER, controller.state.linkStatus(A))
+        val clock = TimerTexts(bench.texts).clock(NOW + 60_000)
+        assertEquals(
+            bench.texts.expect(R.string.timer_scheduled_status, spec.request.description, A, clock),
+            controller.state.status?.text,
+        )
+    }
+
+    @Test
+    fun aTimerForAGroupKeepsConnectionsToOtherLights() = runTest {
+        val bench = Bench().withGroup()
+        val controller = bench.controller(this)
+        controller.send(ControlTarget.Group(GROUP), QuickCommand.On)
+        advanceUntilIdle()
+        bench.library.saveGroup("Only Desk", listOf(A))
+        bench.events.clear()
+        val plan = TimerPlan(TimerSummary(TimerAction.ON), "on\n", delaySeconds = 60, fireAtMillis = NOW + 60_000)
+
+        assertTrue(controller.scheduleTimer(ControlTarget.Group("Only Desk"), plan))
+        advanceUntilIdle()
+
+        assertEquals(listOf("group A shutdown"), bench.events)
+        assertEquals(setOf(B), controller.state.connected)
+        assertTrue(bench.timers.scheduled.single().target.isGroup)
+    }
+
+    @Test
+    fun aTimerServiceThatCannotStartIsReported() = runTest {
+        val bench = Bench()
+        bench.timers.failure = IllegalStateException("refused")
+        val controller = bench.controller(this)
+        val plan = TimerPlan(TimerSummary(TimerAction.ON), "on\n", delaySeconds = 60, fireAtMillis = NOW + 60_000)
+
+        assertTrue(controller.scheduleTimer(ControlTarget.Light(A), plan))
+        advanceUntilIdle()
+
+        assertEquals(bench.texts.expect(R.string.timer_start_failed, "refused"), controller.state.status?.text)
+        assertFalse(controller.state.busy)
+    }
+
+    @Test
+    fun aFirstScanRemembersALightAndConnectsToIt() = runTest {
+        val bench = Bench()
+        bench.scanner.found = listOf(info(B), info(A))
+        val controller = bench.controller(this)
+
+        controller.onScreenShown()
+        advanceUntilIdle()
+
+        val state = controller.state
+        assertEquals(1, bench.scanner.scans)
+        assertEquals(A, state.lastUsed)
+        assertEquals(RememberedLight(A, info(A)), bench.store.remembered)
+        assertEquals(setOf(A, B), state.seen)
+        assertEquals(listOf(A, B), state.lights.map { it.address })
+        assertEquals(listOf("main open A"), bench.events)
+    }
+
+    @Test
+    fun withoutBluetoothNothingIsSent() = runTest {
+        val bench = Bench()
+        bench.bluetooth.ready = false
+        val controller = bench.controller(this)
+
+        controller.send(ControlTarget.Light(A), QuickCommand.On)
+        advanceUntilIdle()
+
+        assertTrue(bench.events.isEmpty())
+        assertNull(controller.state.sent(ControlTarget.Light(A)))
+        assertEquals(
+            StatusMessage("Bluetooth ei ole käytettävissä. Anna Bluetooth-lupa ja kytke Bluetooth päälle.", false),
+            controller.state.status,
+        )
+    }
+
+    @Test
+    fun listenersSeeTheFinalState() = runTest {
+        val bench = Bench()
+        val controller = bench.controller(this)
+        val seen = mutableListOf<ControlState>()
+        controller.addListener { seen += it }
+
+        controller.send(ControlTarget.Light(A), QuickCommand.On)
+        advanceUntilIdle()
+
+        assertTrue(seen.first().busy)
+        assertFalse(seen.last().busy)
+        assertEquals(SentOutcome.ACKNOWLEDGED, seen.last().sent(ControlTarget.Light(A))?.outcome)
+    }
+}

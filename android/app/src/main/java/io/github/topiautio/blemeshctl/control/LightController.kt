@@ -1,0 +1,913 @@
+package io.github.topiautio.blemeshctl.control
+
+import io.github.topiautio.blemeshctl.R
+import io.github.topiautio.blemeshctl.ble.BleMeshException
+import io.github.topiautio.blemeshctl.ble.CommandOutcomeUnknownException
+import io.github.topiautio.blemeshctl.ble.InitialConnectionException
+import io.github.topiautio.blemeshctl.ble.MeshCredentials
+import io.github.topiautio.blemeshctl.group.FailureKind
+import io.github.topiautio.blemeshctl.group.GroupRunner
+import io.github.topiautio.blemeshctl.group.MemberResult
+import io.github.topiautio.blemeshctl.library.LibraryException
+import io.github.topiautio.blemeshctl.library.LightGroup
+import io.github.topiautio.blemeshctl.library.LightLibrary
+import io.github.topiautio.blemeshctl.library.LightNames
+import io.github.topiautio.blemeshctl.library.Scene
+import io.github.topiautio.blemeshctl.protocol.AdvertisementInfo
+import io.github.topiautio.blemeshctl.protocol.TelinkProtocol
+import io.github.topiautio.blemeshctl.protocol.TelinkProtocolException
+import io.github.topiautio.blemeshctl.script.BleMeshScript
+import io.github.topiautio.blemeshctl.script.LightCommand
+import io.github.topiautio.blemeshctl.script.ScriptException
+import io.github.topiautio.blemeshctl.script.ScriptStep
+import io.github.topiautio.blemeshctl.timer.LightRef
+import io.github.topiautio.blemeshctl.timer.TextSource
+import io.github.topiautio.blemeshctl.timer.TimerPlan
+import io.github.topiautio.blemeshctl.timer.TimerRequest
+import io.github.topiautio.blemeshctl.timer.TimerSpec
+import io.github.topiautio.blemeshctl.timer.TimerTarget
+import io.github.topiautio.blemeshctl.timer.TimerTexts
+import java.util.Locale
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+
+/** A command with fixed parameters: the on/off buttons, the colour wheel or the white button. */
+sealed interface QuickCommand {
+    data object On : QuickCommand
+
+    data object Off : QuickCommand
+
+    data class Colour(val red: Int, val green: Int, val blue: Int, val brightness: Int) : QuickCommand
+
+    data class White(val brightness: Int) : QuickCommand
+}
+
+/**
+ * Owns every Bluetooth connection, the light library and what runs on the lights.
+ *
+ * One controller serves all screens: they call its methods and redraw from [state] whenever a
+ * listener fires. Every method must be called on [scope]'s thread, which is the main thread in
+ * the app. Only one scan, command, script or scene runs at a time; the single-light connection
+ * moves to whichever light was used last, and a group gets one connection per member.
+ */
+class LightController(
+    private val scope: CoroutineScope,
+    /** Settings the screens read and write directly. */
+    val settings: ControlStore,
+    private val library: LightLibrary,
+    private val bluetooth: BluetoothAccess,
+    private val scanner: LightScanner?,
+    private val mainLink: LightLink?,
+    private val newLink: (String) -> LightLink,
+    private val timers: TimerGateway,
+    private val texts: TextSource,
+    private val clock: () -> Long = System::currentTimeMillis,
+) {
+    private val timerTexts = TimerTexts(texts)
+    private val listeners = mutableListOf<(ControlState) -> Unit>()
+
+    /** Advertisement details seen this session, so lights connect without a scan. */
+    private val lightInfo = HashMap<String, AdvertisementInfo>()
+
+    /** Lights scanned or connected this session. */
+    private val discovered = LinkedHashSet<String>()
+
+    /** Lights in the latest scan. */
+    private val seen = HashSet<String>()
+    private val connecting = HashSet<String>()
+
+    /** Lights whose last connection attempt failed. */
+    private val unreachable = HashSet<String>()
+
+    /** One link per group member, so a group keeps one connection per light. */
+    private val groupLinks = LinkedHashMap<String, LightLink>()
+    private val sent = LinkedHashMap<String, SentState>()
+    private var lastUsed: String? = null
+    private var operationJob: Job? = null
+    private var programJob: Job? = null
+    private var warmJob: Job? = null
+
+    /** The user closed the connection, so it is not reopened until they send or scan again. */
+    private var warmHeld = false
+    private var scanning = false
+    private var work: RunningWork? = null
+    private var status: StatusMessage? = null
+    private val stopObservingTimers: () -> Unit
+
+    init {
+        settings.lastLight()?.let { remembered ->
+            val address = remembered.address.uppercase(Locale.ROOT)
+            lastUsed = address
+            remembered.info?.let { lightInfo[address] = it }
+        }
+        status = when {
+            !bluetooth.hasAdapter -> StatusMessage("Tämä Android-laite ei tarjoa Bluetooth-sovitinta.", true)
+            lastUsed != null -> StatusMessage(
+                "Viimeksi käytetty valo ${displayName(lastUsed!!)} löytyi muistista. Yhteys avataan automaattisesti.",
+                false,
+            )
+            else -> StatusMessage("Valmis. Anna Bluetooth-lupa ja skannaa valot ensimmäisellä käyttökerralla.", false)
+        }
+        stopObservingTimers = timers.observe { notifyChanged() }
+    }
+
+    val state: ControlState
+        get() = ControlState(
+            hasAdapter = bluetooth.hasAdapter,
+            lights = knownLights(),
+            groups = library.groups,
+            scenes = library.scenes,
+            lastUsed = lastUsed,
+            connected = connectedAddresses(),
+            connecting = connecting.toSet(),
+            unreachable = unreachable.toSet(),
+            seen = seen.toSet(),
+            timerLocked = timers.lockedAddresses(),
+            scanning = scanning,
+            busy = busy,
+            work = work,
+            status = status,
+            sent = sent.toMap(),
+        )
+
+    /** A scan, command, script or scene is running. */
+    val busy: Boolean
+        get() = operationJob?.isActive == true || programJob?.isActive == true
+
+    fun addListener(listener: (ControlState) -> Unit) {
+        listeners += listener
+    }
+
+    fun removeListener(listener: (ControlState) -> Unit) {
+        listeners -= listener
+    }
+
+    /** Tell the screens to redraw, for example after a connection closed by itself. */
+    fun refresh() = notifyChanged()
+
+    fun postStatus(text: String) {
+        status = StatusMessage(text, false)
+        notifyChanged()
+    }
+
+    fun showError(exception: Throwable) {
+        val prefix = when (exception) {
+            is CommandOutcomeUnknownException -> "Komennon lopputulos jäi epävarmaksi"
+            is TelinkProtocolException -> "Telink-protokollavirhe"
+            is ScriptException -> "Skriptivirhe"
+            is LibraryException -> "Tallennus epäonnistui"
+            is BleMeshException -> "Bluetooth-virhe"
+            else -> "Virhe"
+        }
+        status = StatusMessage("$prefix: ${exception.message ?: exception.javaClass.simpleName}", true)
+        notifyChanged()
+    }
+
+    fun displayName(address: String): String = library.displayName(address)
+
+    fun displayName(target: ControlTarget): String = when (target) {
+        is ControlTarget.Light -> displayName(target.address)
+        is ControlTarget.Group -> target.name
+    }
+
+    fun infoFor(address: String): AdvertisementInfo? = lightInfo[address.uppercase(Locale.ROOT)]
+
+    fun credentials(): MeshCredentials = MeshCredentials(settings.meshName, settings.password)
+
+    // --- Connections ---------------------------------------------------------------------------
+
+    /** The home screen became visible: reconnect the last used light, or scan on first use. */
+    fun onScreenShown() {
+        if (lastUsed != null || discovered.isNotEmpty()) {
+            startWarmConnection()
+            return
+        }
+        if (busy || scanner == null) return
+        if (bluetooth.isReady()) scan()
+    }
+
+    /** A light's own screen opened: connect to it ahead of time so its first command is quick. */
+    fun prepare(target: ControlTarget) {
+        if (target !is ControlTarget.Light || busy) return
+        val address = target.address.uppercase(Locale.ROOT)
+        if (address in timers.lockedAddresses()) return
+        if (lastUsed != address) {
+            cancelWarmConnection()
+            setLastUsed(address)
+        }
+        // The light accepts one connection, so a group's connection to it must go first.
+        releaseGroupLinks(keep = groupLinks.keys - address)
+        startWarmConnection()
+    }
+
+    fun scan() {
+        val activeScanner = scanner ?: return
+        if (busy || !readyOrExplain()) return
+        warmHeld = false
+        scanning = true
+        startOperation(null, after = ::startWarmConnection) {
+            try {
+                postStatus("Skannataan yhteensopivia Telink-valoja 8 sekuntia…")
+                val found = activeScanner.scan()
+                seen.clear()
+                for (info in found) {
+                    learn(info, remember = false)
+                    seen += info.address.uppercase(Locale.ROOT)
+                }
+                if (lastUsed == null) {
+                    found.map { it.address.uppercase(Locale.ROOT) }.minOrNull()?.let(::setLastUsed)
+                }
+                val remembered = lastUsed
+                postStatus(
+                    when {
+                        found.isNotEmpty() -> "Skannaus valmistui: löytyi ${found.size} yhteensopivaa valoa."
+                        remembered != null ->
+                            "Skannaus valmistui: valo ${displayName(remembered)} ei mainostanut juuri nyt. Se säilyy listalla."
+                        else -> "Skannaus valmistui: yhteensopivia Telink-valoja ei löytynyt."
+                    },
+                )
+            } catch (exception: CancellationException) {
+                throw exception
+            } catch (exception: Exception) {
+                showError(exception)
+            } finally {
+                scanning = false
+            }
+        }
+    }
+
+    fun disconnect() {
+        val link = mainLink ?: return
+        if (busy) return
+        cancelWarmConnection()
+        warmHeld = true
+        startOperation(null) {
+            link.disconnect()
+            releaseGroupLinks()
+            postStatus("BLE-yhteys katkaistiin. Valon tilaa ei muutettu. Uusi yhteys avataan, kun lähetät seuraavan komennon.")
+        }
+    }
+
+    // --- Commands, scripts and scenes ------------------------------------------------------------
+
+    fun send(target: ControlTarget, command: QuickCommand) {
+        val spec = describe(command)
+        when (target) {
+            is ControlTarget.Light -> sendToLight(target, spec)
+            is ControlTarget.Group -> {
+                val group = groupOrExplain(target) ?: return
+                val program = listOf(LightCommand(1, spec.description, spec.opcode, spec.parameters))
+                runGroup(program, "Komento '${spec.description}'", spec.label, spec.rgb, group, target)
+            }
+        }
+    }
+
+    /** Run an already validated script. */
+    fun runScript(target: ControlTarget, program: List<ScriptStep>) = runProgram(target, program, ProgramTexts.script())
+
+    /** Apply a stored scene, validating it again first. */
+    fun applyScene(target: ControlTarget, scene: Scene) {
+        val program = try {
+            library.program(scene)
+        } catch (exception: IllegalArgumentException) {
+            showError(exception)
+            return
+        }
+        runProgram(target, program, ProgramTexts.scene(scene.name))
+    }
+
+    fun stopProgram() {
+        val running = programJob ?: return
+        running.cancel(CancellationException("stopped by user"))
+        scope.launch {
+            runCatching { mainLink?.disconnect() }
+            groupLinks.values.toList().forEach { runCatching { it.disconnect() } }
+            notifyChanged()
+        }
+    }
+
+    private fun runProgram(target: ControlTarget, program: List<ScriptStep>, texts: ProgramTexts) {
+        when (target) {
+            is ControlTarget.Light -> runSingleProgram(target, program, texts)
+            is ControlTarget.Group -> {
+                val group = groupOrExplain(target) ?: return
+                runGroup(program, texts.title, texts.label, null, group, target)
+            }
+        }
+    }
+
+    private fun sendToLight(target: ControlTarget.Light, command: CommandSpec) {
+        val link = mainLink ?: return
+        val address = target.address.uppercase(Locale.ROOT)
+        if (busy || !readyOrExplain()) return
+        val credentials = credentials()
+        cancelWarmConnection()
+        warmHeld = false
+        releaseGroupLinks()
+        if (link.connectedAddress?.uppercase(Locale.ROOT) != address) connecting += address
+        startOperation(RunningWork(target, command.label, program = false)) {
+            try {
+                postStatus("Avataan tarvittaessa yhteys ja lähetetään komento: ${command.description}…")
+                val receipt = link.send(address, lightInfo[address], credentials, command.opcode, command.parameters)
+                learn(receipt.info, remember = true)
+                record(target, SentState(command.label, command.rgb, SentOutcome.ACKNOWLEDGED, 1, 1, clock()))
+                val kind = connectionKind(receipt.reusedConnection, receipt.connectedDirectlyFromCache)
+                postStatus(
+                    "Komento '${command.description}' kirjoitettiin valolle ${displayName(address)} ($kind). " +
+                        "Fyysistä lopputilaa ei voida vahvistaa Androidin GATT-kuittauksesta.",
+                )
+            } catch (exception: CancellationException) {
+                throw exception
+            } catch (exception: Exception) {
+                if (exception is InitialConnectionException) unreachable += address
+                record(target, SentState(command.label, command.rgb, outcomeOf(exception), 0, 1, clock()))
+                showError(exception)
+            } finally {
+                connecting -= address
+            }
+        }
+    }
+
+    /** Run [program] on one light, waiting for it if it is not reachable yet. */
+    private fun runSingleProgram(target: ControlTarget.Light, program: List<ScriptStep>, texts: ProgramTexts) {
+        val link = mainLink ?: return
+        val address = target.address.uppercase(Locale.ROOT)
+        if (busy || !readyOrExplain()) return
+        val credentials = credentials()
+        cancelWarmConnection()
+        warmHeld = false
+        releaseGroupLinks()
+        startProgram(RunningWork(target, texts.label, program = true)) {
+            try {
+                postStatus("${texts.started} Ensimmäinen yhteys avataan tarvittaessa…")
+                BleMeshScript.execute(
+                    program,
+                    sendCommand = { command ->
+                        while (true) {
+                            if (link.connectedAddress?.uppercase(Locale.ROOT) != address && connecting.add(address)) {
+                                notifyChanged()
+                            }
+                            try {
+                                val receipt = link.send(
+                                    address,
+                                    lightInfo[address],
+                                    credentials,
+                                    command.opcode,
+                                    command.parameters,
+                                )
+                                connecting -= address
+                                learn(receipt.info, remember = true)
+                                if (command.report) {
+                                    postStatus(
+                                        "Rivi ${command.line}: ${command.description} kirjoitettiin valolle " +
+                                            "${displayName(address)}. Fyysistä tilaa ei vahvistettu.",
+                                    )
+                                }
+                                break
+                            } catch (exception: InitialConnectionException) {
+                                // Nothing was written yet, so waiting for the light is safe.
+                                postStatus(
+                                    "Odotetaan valoa ${displayName(address)}: ${exception.message}. " +
+                                        "Pysäytä-painike lopettaa odotuksen.",
+                                )
+                                delay(RETRY_MILLIS)
+                            }
+                        }
+                    },
+                    wait = { step ->
+                        if (step.report) postStatus("Rivi ${step.line}: odotetaan ${step.milliseconds} ms…")
+                        delay(step.milliseconds)
+                    },
+                )
+                record(target, SentState(texts.label, null, SentOutcome.ACKNOWLEDGED, 1, 1, clock()))
+                postStatus(texts.finished)
+            } catch (exception: CancellationException) {
+                record(target, SentState(texts.label, null, SentOutcome.STOPPED, 0, 1, clock()))
+                postStatus("${texts.stopped} ja BLE-yhteys katkaistaan.")
+                throw exception
+            } catch (exception: Exception) {
+                record(target, SentState(texts.label, null, outcomeOf(exception), 0, 1, clock()))
+                showError(exception)
+            } finally {
+                connecting -= address
+            }
+        }
+    }
+
+    /**
+     * Run [program] once for every light in [group], fanning out each command.
+     *
+     * Each command is written to every member that is still responding before the next command
+     * or wait. A member that fails is reported and skipped for the rest of the run; it is never
+     * retried, because an interrupted write has an unknown outcome.
+     */
+    private fun runGroup(
+        program: List<ScriptStep>,
+        title: String,
+        label: String,
+        rgb: Int?,
+        group: LightGroup,
+        target: ControlTarget,
+    ) {
+        val main = mainLink ?: return
+        if (busy || !readyOrExplain()) return
+        val credentials = credentials()
+        cancelWarmConnection()
+        warmHeld = false
+        startProgram(RunningWork(target, label, program = true)) {
+            var runner: GroupRunner? = null
+            try {
+                // Each member gets its own link; the single-light connection would duplicate one.
+                main.disconnect()
+                releaseGroupLinks(keep = group.members.toSet())
+                locateGroupMembers(group)
+                val groupRunner = GroupRunner(
+                    group.members,
+                    connect = { member ->
+                        connecting += member
+                        notifyChanged()
+                        try {
+                            val receipt = groupLink(member).connect(member, lightInfo[member], credentials)
+                            learn(receipt.info, remember = false)
+                        } finally {
+                            connecting -= member
+                            notifyChanged()
+                        }
+                    },
+                    send = { member, command ->
+                        groupLink(member).send(member, lightInfo[member], credentials, command.opcode, command.parameters)
+                    },
+                )
+                runner = groupRunner
+                var lastProgress = ""
+                val results = groupRunner.run(
+                    program,
+                    wait = { step ->
+                        if (step.report) postStatus("$lastProgress\nRivi ${step.line}: odotetaan ${step.milliseconds} ms…")
+                        delay(step.milliseconds)
+                    },
+                    onConnecting = { member ->
+                        postStatus("$title ryhmälle '${group.name}': yhdistetään valoon ${displayName(member)}…")
+                    },
+                    onMemberFailed = { result ->
+                        if (result.failure == FailureKind.UNREACHABLE) unreachable += result.address
+                        postStatus("$lastProgress\n${failureText(result)}".trim())
+                    },
+                    onCommand = { command, snapshot ->
+                        if (command.report) {
+                            lastProgress = commandProgress(command, snapshot)
+                            postStatus(lastProgress)
+                        }
+                    },
+                )
+                recordGroup(target, label, rgb, results, stopped = false)
+                postStatus(groupSummary(title, group, results))
+            } catch (exception: CancellationException) {
+                runner?.let { recordGroup(target, label, rgb, it.snapshot, stopped = true) }
+                postStatus("$title pysäytettiin ja ryhmän BLE-yhteydet katkaistaan.")
+                throw exception
+            } catch (exception: Exception) {
+                showError(exception)
+            }
+        }
+    }
+
+    // --- Timers ----------------------------------------------------------------------------------
+
+    /**
+     * Hand a validated timer to the timer service, after letting go of the target's connections.
+     *
+     * Returns false when nothing was handed over; the reason is in the status.
+     */
+    fun scheduleTimer(target: ControlTarget, plan: TimerPlan): Boolean {
+        if (busy) {
+            postStatus(texts.get(R.string.timer_busy))
+            return false
+        }
+        val timerTarget = when (target) {
+            is ControlTarget.Light -> {
+                val address = target.address.uppercase(Locale.ROOT)
+                TimerTarget(displayName(address), listOf(lightRef(address)), false)
+            }
+            is ControlTarget.Group -> {
+                val group = groupOrExplain(target) ?: return false
+                TimerTarget(texts.get(R.string.timer_target_group, group.name), group.members.map(::lightRef), true)
+            }
+        }
+        if (!readyOrExplain()) return false
+
+        val request = TimerRequest(
+            description = timerTexts.describe(plan.summary),
+            target = timerTarget.label,
+            fireAtMillis = plan.fireAtMillis,
+            programText = plan.programText,
+        )
+        val spec = TimerSpec(request, timerTarget, credentials())
+        cancelWarmConnection()
+        startOperation(null) {
+            // The light accepts one connection, so release ours before the service takes over.
+            val locked = timerTarget.addresses
+            val main = mainLink
+            if (main != null && main.connectedAddress?.uppercase(Locale.ROOT)?.let { it in locked } == true) {
+                main.disconnect()
+            }
+            releaseGroupLinks(keep = groupLinks.keys.filter { it !in locked }.toSet())
+            try {
+                timers.schedule(spec)
+                postStatus(
+                    texts.get(
+                        R.string.timer_scheduled_status,
+                        request.description,
+                        timerTarget.label,
+                        timerTexts.clock(plan.fireAtMillis),
+                    ),
+                )
+            } catch (exception: CancellationException) {
+                throw exception
+            } catch (exception: Exception) {
+                postStatus(texts.get(R.string.timer_start_failed, exception.message ?: exception.javaClass.simpleName))
+            }
+        }
+        return true
+    }
+
+    // --- Library -----------------------------------------------------------------------------------
+
+    /** Name or rename a light, or remove its name when [alias] is blank; returns the status text. */
+    fun renameLight(address: String, alias: String?) {
+        val normalized = address.uppercase(Locale.ROOT)
+        library.setAlias(normalized, alias)
+        postStatus(
+            library.alias(normalized)
+                ?.let { "Valo $normalized on nyt '$it'. Valolle ei lähetetty mitään." }
+                ?: "Valon $normalized nimi poistettiin. Valolle ei lähetetty mitään.",
+        )
+    }
+
+    /** Lights a group may contain: named lights, group members, and lights seen this session. */
+    fun groupCandidates(): List<String> =
+        (library.knownAddresses.map { it.uppercase(Locale.ROOT) } + discovered + lightInfo.keys + listOfNotNull(lastUsed))
+            .distinct()
+            .sortedWith(compareBy({ library.alias(it) == null }, { LightNames.key(displayName(it)) }))
+
+    fun saveGroup(name: String, members: List<String>, replacing: String?): LightGroup {
+        val group = library.saveGroup(name, members, discoveredAddresses = groupCandidates().toSet(), replacing = replacing)
+        postStatus(
+            "Ryhmä '${group.name}' tallennettiin: ${group.members.joinToString { displayName(it) }}. " +
+                "Valoihin ei lähetetty mitään.",
+        )
+        return group
+    }
+
+    fun deleteGroup(name: String) {
+        val group = library.group(name) ?: return
+        library.deleteGroup(group.name)
+        if (!busy) releaseGroupLinks()
+        postStatus("Ryhmä '${group.name}' poistettiin. Valot ja niiden nimet säilyvät; valoihin ei lähetetty mitään.")
+    }
+
+    fun scene(name: String): Scene? = library.scene(name)
+
+    fun saveScene(name: String, script: String): Scene {
+        val scene = library.saveScene(name, script)
+        notifyChanged()
+        return scene
+    }
+
+    fun renameScene(oldName: String, newName: String): Scene {
+        val scene = library.renameScene(oldName, newName)
+        notifyChanged()
+        return scene
+    }
+
+    fun deleteScene(name: String) {
+        library.deleteScene(name)
+        notifyChanged()
+    }
+
+    /** Close every connection and stop all work; the app's last screen has closed. */
+    fun shutdown() {
+        stopObservingTimers()
+        listeners.clear()
+        operationJob?.cancel()
+        programJob?.cancel()
+        warmJob?.cancel()
+        mainLink?.shutdown()
+        releaseGroupLinks()
+    }
+
+    // --- Internals -----------------------------------------------------------------------------------
+
+    private fun startWarmConnection() {
+        val address = lastUsed ?: return
+        val link = mainLink ?: return
+        if (warmHeld || warmJob?.isActive == true || busy || !scope.isActive) return
+        if (link.connectedAddress?.uppercase(Locale.ROOT) == address || address in groupLinks) return
+        if (address in timers.lockedAddresses()) return
+        if (!bluetooth.isReady()) return
+
+        val credentials = credentials()
+        connecting += address
+        val job = scope.launch(start = CoroutineStart.LAZY) {
+            try {
+                postStatus("Yhdistetään valoon ${displayName(address)} valmiiksi… Ohjaimet ovat jo käytettävissä.")
+                val receipt = link.connect(address, lightInfo[address], credentials)
+                learn(receipt.info, remember = true)
+                val kind = connectionKind(receipt.reusedConnection, receipt.connectedDirectlyFromCache)
+                postStatus("Valo ${displayName(address)} on valmiina ($kind). Seuraava komento lähtee heti.")
+            } catch (exception: CancellationException) {
+                // A command or script replaced the warm connection on purpose.
+                throw exception
+            } catch (exception: Exception) {
+                if (exception is InitialConnectionException) unreachable += address
+                showError(exception)
+            } finally {
+                connecting -= address
+                if (warmJob == coroutineContext[Job]) warmJob = null
+                notifyChanged()
+            }
+        }
+        warmJob = job
+        job.start()
+        notifyChanged()
+    }
+
+    private fun cancelWarmConnection() {
+        val job = warmJob ?: return
+        warmJob = null
+        job.cancel()
+        lastUsed?.let { connecting -= it }
+    }
+
+    /**
+     * Start a scan, command, disconnect or timer hand-over; [busy] stays true until [block] ends.
+     *
+     * [after] runs once the operation no longer counts as busy.
+     */
+    private fun startOperation(
+        running: RunningWork?,
+        after: (() -> Unit)? = null,
+        block: suspend CoroutineScope.() -> Unit,
+    ) {
+        val job = scope.launch(start = CoroutineStart.LAZY) {
+            try {
+                block()
+            } finally {
+                if (operationJob == coroutineContext[Job]) {
+                    operationJob = null
+                    if (running != null) work = null
+                }
+                notifyChanged()
+                after?.invoke()
+            }
+        }
+        operationJob = job
+        if (running != null) work = running
+        // Started before listeners hear of it, so they see it as busy.
+        job.start()
+        notifyChanged()
+    }
+
+    /** Start a script, scene or group run, which [stopProgram] can cancel. */
+    private fun startProgram(running: RunningWork, block: suspend CoroutineScope.() -> Unit) {
+        val job = scope.launch(start = CoroutineStart.LAZY) {
+            try {
+                block()
+            } finally {
+                if (programJob == coroutineContext[Job]) {
+                    programJob = null
+                    work = null
+                }
+                notifyChanged()
+            }
+        }
+        programJob = job
+        work = running
+        job.start()
+        notifyChanged()
+    }
+
+    private fun notifyChanged() {
+        if (listeners.isEmpty()) return
+        val snapshot = state
+        listeners.toList().forEach { it(snapshot) }
+    }
+
+    private fun readyOrExplain(): Boolean {
+        if (bluetooth.isReady()) return true
+        postStatus("Bluetooth ei ole käytettävissä. Anna Bluetooth-lupa ja kytke Bluetooth päälle.")
+        return false
+    }
+
+    private fun groupOrExplain(target: ControlTarget.Group): LightGroup? =
+        library.group(target.name) ?: null.also { postStatus("Ryhmää '${target.name}' ei ole enää.") }
+
+    private fun learn(info: AdvertisementInfo, remember: Boolean) {
+        val address = info.address.uppercase(Locale.ROOT)
+        lightInfo[address] = info
+        discovered += address
+        unreachable -= address
+        if (remember) setLastUsed(address)
+    }
+
+    private fun setLastUsed(address: String) {
+        lastUsed = address
+        settings.rememberLight(address, lightInfo[address])
+    }
+
+    private fun record(target: ControlTarget, state: SentState) {
+        sent[target.key] = state
+    }
+
+    private fun recordGroup(
+        target: ControlTarget,
+        label: String,
+        rgb: Int?,
+        results: List<MemberResult>,
+        stopped: Boolean,
+    ) {
+        val now = clock()
+        val acknowledged = results.count { !it.failed && it.commandsWritten > 0 }
+        val outcome = when {
+            stopped -> SentOutcome.STOPPED
+            acknowledged == results.size -> SentOutcome.ACKNOWLEDGED
+            acknowledged > 0 -> SentOutcome.PARTIAL
+            results.any { it.failure == FailureKind.UNCERTAIN } -> SentOutcome.UNCERTAIN
+            else -> SentOutcome.FAILED
+        }
+        record(target, SentState(label, rgb, outcome, acknowledged, results.size, now))
+        for (result in results) {
+            val memberOutcome = when {
+                stopped -> SentOutcome.STOPPED
+                !result.failed && result.commandsWritten > 0 -> SentOutcome.ACKNOWLEDGED
+                result.failure == FailureKind.UNCERTAIN -> SentOutcome.UNCERTAIN
+                else -> SentOutcome.FAILED
+            }
+            val acked = if (memberOutcome == SentOutcome.ACKNOWLEDGED) 1 else 0
+            record(ControlTarget.Light(result.address), SentState(label, rgb, memberOutcome, acked, 1, now))
+        }
+    }
+
+    private fun outcomeOf(exception: Exception): SentOutcome =
+        if (exception is CommandOutcomeUnknownException) SentOutcome.UNCERTAIN else SentOutcome.FAILED
+
+    /**
+     * Find several uncached members with one shared scan.
+     *
+     * Android silently stops scans started more than about five times in 30 seconds, so many
+     * members must not each start their own.
+     */
+    private suspend fun locateGroupMembers(group: LightGroup) {
+        val missing = group.members.filter { lightInfo[it] == null }
+        val activeScanner = scanner ?: return
+        if (missing.size <= MAX_INDIVIDUAL_MEMBER_SCANS) return
+        postStatus("Etsitään ryhmän '${group.name}' ${missing.size} valoa yhdellä 8 sekunnin skannauksella…")
+        try {
+            activeScanner.scan().forEach { learn(it, remember = false) }
+        } catch (exception: CancellationException) {
+            throw exception
+        } catch (exception: Exception) {
+            // Members still missing then scan for themselves while connecting.
+        }
+    }
+
+    private fun groupLink(address: String): LightLink = groupLinks.getOrPut(address) { newLink(address) }
+
+    /** Close group connections, except those to [keep]. */
+    private fun releaseGroupLinks(keep: Set<String> = emptySet()) {
+        val released = groupLinks.keys.filter { it !in keep }
+        for (address in released) {
+            groupLinks.remove(address)?.shutdown()
+        }
+    }
+
+    private fun lightRef(address: String): LightRef = LightRef(address, displayName(address), lightInfo[address])
+
+    private fun knownLights(): List<KnownLight> {
+        val addresses = LinkedHashSet<String>()
+        library.knownAddresses.forEach { addresses += it.uppercase(Locale.ROOT) }
+        addresses += discovered
+        lastUsed?.let { addresses += it }
+        return addresses
+            .map { KnownLight(it, library.alias(it), lightInfo[it]) }
+            .sortedWith(compareBy({ it.alias == null }, { LightNames.key(it.alias ?: it.address) }))
+    }
+
+    private fun connectedAddresses(): Set<String> = buildSet {
+        mainLink?.connectedAddress?.let { add(it.uppercase(Locale.ROOT)) }
+        groupLinks.forEach { (address, link) -> if (link.connectedAddress != null) add(address) }
+    }
+
+    private fun connectionKind(reusedConnection: Boolean, connectedDirectlyFromCache: Boolean): String = when {
+        reusedConnection -> "avoin yhteys"
+        connectedDirectlyFromCache -> "suora muistiyhteys"
+        else -> "uusi skannattu yhteys"
+    }
+
+    private fun commandProgress(command: LightCommand, snapshot: List<MemberResult>): String {
+        val written = snapshot.filter { !it.failed }
+        return "Rivi ${command.line}: ${command.description} kirjoitettiin ${written.size}/${snapshot.size} " +
+            "valolle (${written.joinToString { displayName(it.address) }.ifEmpty { "ei yhdellekään" }}). " +
+            "Fyysistä tilaa ei vahvistettu."
+    }
+
+    private fun failureText(result: MemberResult): String {
+        val name = displayName(result.address)
+        val where = result.failedLine?.let { "rivillä $it" } ?: "yhdistettäessä"
+        val reason = when (result.failure) {
+            FailureKind.UNREACHABLE -> "ei tavoitettu $where"
+            FailureKind.UNCERTAIN -> "lopputulos epävarma $where"
+            else -> "virhe $where"
+        }
+        val before = if (result.commandsWritten > 0) " (aiemmin kirjoitettu ${result.commandsWritten} komentoa)" else ""
+        val message = result.error?.message ?: result.error?.javaClass?.simpleName ?: ""
+        return "• $name: $reason$before: $message. Valolle ei lähetetä enempää komentoja."
+    }
+
+    private fun groupSummary(title: String, group: LightGroup, results: List<MemberResult>): String = buildString {
+        val written = results.filter { !it.failed && it.commandsWritten > 0 }
+        val failed = results.filter { it.failed }
+        append("$title ryhmälle '${group.name}' päättyi.")
+        if (written.isEmpty()) {
+            append("\nYksikään ryhmän valo ei kuitannut komentoja.")
+        } else {
+            append("\nKirjoitettu ${written.size}/${results.size} valolle: ")
+            append(written.joinToString { "${displayName(it.address)} (${it.commandsWritten} komentoa)" })
+            append(". Fyysistä tilaa ei vahvistettu.")
+        }
+        if (failed.isNotEmpty()) {
+            append("\nEpäonnistui:")
+            failed.forEach { append("\n").append(failureText(it)) }
+        }
+    }
+
+    private class CommandSpec(
+        val opcode: Int,
+        val parameters: ByteArray,
+        val description: String,
+        val label: String,
+        val rgb: Int?,
+    )
+
+    private fun describe(command: QuickCommand): CommandSpec = when (command) {
+        QuickCommand.On -> CommandSpec(TelinkProtocol.COMMAND_ON_OFF, TelinkProtocol.onParameters(), "päälle", "Päälle", null)
+        QuickCommand.Off -> CommandSpec(TelinkProtocol.COMMAND_ON_OFF, TelinkProtocol.offParameters(), "pois", "Pois", null)
+        is QuickCommand.Colour -> CommandSpec(
+            TelinkProtocol.COMMAND_RGB,
+            TelinkProtocol.rgbParameters(command.red, command.green, command.blue, command.brightness),
+            "väri #${hex(command.red)}${hex(command.green)}${hex(command.blue)}, kirkkaus ${command.brightness} %",
+            "Väri ${command.brightness} %",
+            (command.red shl 16) or (command.green shl 8) or command.blue,
+        )
+        is QuickCommand.White -> {
+            val temperature = TelinkProtocol.WHITE_NEUTRAL_KELVIN
+            CommandSpec(
+                TelinkProtocol.COMMAND_WHITE,
+                TelinkProtocol.whiteParameters(temperature, command.brightness),
+                "valkoinen $temperature K, kirkkaus ${command.brightness} %",
+                "Valkoinen ${command.brightness} %",
+                WHITE_SWATCH,
+            )
+        }
+    }
+
+    private class ProgramTexts(
+        val label: String,
+        val title: String,
+        val started: String,
+        val finished: String,
+        val stopped: String,
+    ) {
+        companion object {
+            fun script() = ProgramTexts(
+                label = "Skripti",
+                title = "Skripti",
+                started = "Skripti käynnissä.",
+                finished = "Skripti valmistui.",
+                stopped = "Skripti pysäytettiin",
+            )
+
+            fun scene(name: String) = ProgramTexts(
+                label = "Kohtaus '$name'",
+                title = "Kohtaus '$name'",
+                started = "Kohtaus '$name' käynnissä.",
+                finished = "Kohtauksen '$name' komennot kirjoitettiin. Fyysistä tilaa ei vahvistettu.",
+                stopped = "Kohtaus '$name' pysäytettiin",
+            )
+        }
+    }
+
+    private companion object {
+        /** Up to this many uncached group members may each scan for themselves. */
+        const val MAX_INDIVIDUAL_MEMBER_SCANS = 3
+        const val RETRY_MILLIS = 1_000L
+        const val WHITE_SWATCH = 0xFFFFFF
+
+        fun hex(value: Int): String = value.toString(16).padStart(2, '0').lowercase(Locale.ROOT)
+    }
+}
