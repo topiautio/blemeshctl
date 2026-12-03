@@ -4,7 +4,7 @@
 
 This Python 3.10+ package uses a `src` layout. In `src/blemeshctl/`, `cli.py` parses commands, `client.py` handles BLE sessions, `daemon.py` retains connections, `protocol.py` implements Telink framing and cryptography, `script.py` handles `.blemesh` programs, and `standalone.py` routes the frozen executable. Matching unit tests live in `tests/test_*.py`; samples live in `examples/`. Standalone packaging is defined by `blemeshctl.spec`, `scripts/smoke-standalone.sh`, and `.github/workflows/standalone.yml`.
 
-The Android app in `android/` is a Kotlin Gradle project without AndroidX. Its `protocol/` and `script/` packages mirror `protocol.py` and `script.py`; `ble/` wraps Android GATT, and JVM tests live in `android/app/src/test/`. `.github/workflows/android.yml` builds it and publishes signed APKs for `android-v*` tags.
+The Android app in `android/` is a Kotlin Gradle project without AndroidX. Its `protocol/` and `script/` packages mirror `protocol.py` and `script.py`; `ble/` wraps Android GATT. `control/` holds `LightController`, which owns connections and state for every screen; `ui/` holds the screens, built on `BaseActivity`, and `MainActivity` is the home screen. JVM tests live in `android/app/src/test/`. `.github/workflows/android.yml` builds it and publishes signed APKs for `android-v*` tags.
 
 ## Build, Test, and Development Commands
 
