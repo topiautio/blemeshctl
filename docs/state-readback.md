@@ -2,8 +2,8 @@
 
 The tested Briloner-compatible light reports its power, brightness, and colour
 when asked. `blemeshctl state` shows that report, verified on the light, and
-the Android app's **Lue tila** button does the same (not yet tried on a
-phone). Both show the state as unknown when no reply arrives. They never infer
+the Android app's **Lue tila** button does the same, also verified on a
+phone. Both show the state as unknown when no reply arrives. They never infer
 state from the commands they sent.
 
 ## Protocol
@@ -33,9 +33,8 @@ is written to the value:
   many Python builds, including python.org and uv builds, lack Bluetooth
   socket support.
 - On Android, `setCharacteristicNotification` registers locally without
-  writing the descriptor, followed by the same `0x01` value write. That should
-  be enough, but the app's read has only been unit-tested so far, not tried on
-  a phone with the light.
+  writing the descriptor, followed by the same `0x01` value write. That is
+  enough: on a Pixel 9a (Android 17), the app read the light's reports.
 
 Notifications are decrypted with one AES keystream block. Its counter is
 `0x00`, the first three little-endian MAC bytes, then packet bytes 0-4. Bytes
@@ -89,6 +88,13 @@ showed only byte 15. So either the light does not report its warm channel, or
 it ignores byte 4 of the `0xF1` payload. In the second case, `white
 --temperature 2700` would leave a colour showing. Settling this needs someone
 to look at the light while sending those commands.
+
+On the same day, the Android app (a debug build installed alongside the
+release app) read the light from a Pixel 9a. Over its own connection, it
+showed `päällä · kirkkaus 100 · väri #0001ff`. After **Pois**, the report was
+cleared and the next read showed `pois päältä`. After **Päälle**, it showed
+the original state again. The user confirmed the light looked blue at full
+brightness, matching what `#0001ff` at brightness 100 should show.
 
 The captures above are test vectors in `tests/test_protocol.py` and the
 Android `TelinkProtocolTest.kt`.

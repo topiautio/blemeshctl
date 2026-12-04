@@ -445,8 +445,7 @@ päällä · kirkkaus 70 · väri #123456*. If the light does not answer within 
 seconds, the screen says its state is unknown. The report is cleared when the
 app next sends that light a command. Timers, the CLI, or another phone can
 also change the light, so treat the report as true only at the time shown.
-This uses the same status reply that `blemeshctl state` reads, but the app's
-read has not yet been tried on a phone.
+This uses the same status reply that `blemeshctl state` reads.
 
 Tap **Nimeä valo…** on a light's screen to give it a name such as `Olohuone`.
 Names start with a letter or digit and may contain A–Z, digits, spaces, `_` and
