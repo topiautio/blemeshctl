@@ -67,7 +67,7 @@ private class FakeLink(private val name: String, private val bench: Bench) : Lig
         credentials: MeshCredentials,
     ): ConnectionReceipt {
         val reused = open(address, credentials)
-        return ConnectionReceipt(info(address), reused, cachedInfo != null)
+        return ConnectionReceipt(info(address).copy(rssi = bench.receiptRssi), reused, cachedInfo != null)
     }
 
     override suspend fun send(
@@ -84,7 +84,7 @@ private class FakeLink(private val name: String, private val bench: Bench) : Lig
             throw it
         }
         bench.events += "$name send ${short(address)} ${describe(opcode, parameters)}"
-        return CommandReceipt(info(address), reused, cachedInfo != null)
+        return CommandReceipt(info(address).copy(rssi = bench.receiptRssi), reused, cachedInfo != null)
     }
 
     override suspend fun readStatus(
@@ -178,6 +178,9 @@ private class Bench {
 
     /** What each light answers a status query with; a missing entry means no answer. */
     val reports = mutableMapOf<String, LightStatus>()
+
+    /** The signal strength in every receipt; null as when connecting from cached details. */
+    var receiptRssi: Int? = -60
 
     /** While set, every write waits for it. */
     var gate: CompletableDeferred<Unit>? = null
@@ -574,5 +577,68 @@ class LightControllerTests {
 
         assertEquals(emptyList<String>(), bench.events)
         assertNull(controller.state.reported(A))
+    }
+
+    @Test
+    fun aScanKeepsEachLightsSignalAndACachedConnectionDoesNotEraseIt() = runTest {
+        val bench = Bench()
+        bench.scanner.found = listOf(info(A).copy(rssi = -52), info(B).copy(rssi = -91))
+        // Receipts without a signal, as from connections made with cached details, keep the scan's.
+        bench.receiptRssi = null
+        val controller = bench.controller(this)
+
+        controller.scan()
+        advanceUntilIdle()
+        assertEquals(listOf("main open A"), bench.events)
+        assertEquals(SignalReading(-52, NOW), controller.state.signal(A))
+        assertEquals(SignalReading(-91, NOW), controller.state.signal(B))
+
+        controller.send(ControlTarget.Light(B), QuickCommand.On)
+        advanceUntilIdle()
+        assertEquals(SignalReading(-91, NOW), controller.state.signal(B))
+    }
+
+    @Test
+    fun theLastErrorIsKeptAfterTheStatusMovesOn() = runTest {
+        val bench = Bench()
+        bench.connectFailures[A] = InitialConnectionException("not found")
+        val controller = bench.controller(this)
+
+        controller.send(ControlTarget.Light(A), QuickCommand.On)
+        advanceUntilIdle()
+        bench.connectFailures.clear()
+        controller.send(ControlTarget.Light(A), QuickCommand.Off)
+        advanceUntilIdle()
+
+        assertFalse(controller.state.status!!.error)
+        assertEquals(ErrorRecord("Bluetooth-virhe: not found", NOW), controller.state.lastError)
+    }
+
+    @Test
+    fun aGroupMemberFailureBecomesTheLastError() = runTest {
+        val bench = Bench().withGroup()
+        bench.connectFailures[B] = InitialConnectionException("gone")
+        val controller = bench.controller(this)
+
+        controller.send(ControlTarget.Group(GROUP), QuickCommand.On)
+        advanceUntilIdle()
+
+        val error = controller.state.lastError!!
+        assertTrue(error.text, error.text.startsWith("Window: ei tavoitettu"))
+        assertTrue(error.text, error.text.contains("gone"))
+    }
+
+    @Test
+    fun aRejectedLoginSaysToCheckTheCredentials() = runTest {
+        val bench = Bench()
+        bench.connectFailures[A] = io.github.topiautio.blemeshctl.protocol.LoginRejectedException()
+        val controller = bench.controller(this)
+
+        controller.send(ControlTarget.Light(A), QuickCommand.On)
+        advanceUntilIdle()
+
+        val expected = "Valo hylkäsi mesh-nimen tai salasanan. Tarkista ne Asetuksista."
+        assertEquals(StatusMessage(expected, true), controller.state.status)
+        assertEquals(ErrorRecord(expected, NOW), controller.state.lastError)
     }
 }

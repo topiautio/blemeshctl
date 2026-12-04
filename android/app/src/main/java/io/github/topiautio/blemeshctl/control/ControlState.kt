@@ -61,6 +61,12 @@ data class SentState(
 /** What a light last reported when asked; [status] is null when it did not answer. Kept for this session only. */
 data class ReportedState(val status: LightStatus?, val atMillis: Long)
 
+/** A light's signal strength in dBm when it was last scanned. Kept for this session only. */
+data class SignalReading(val rssi: Int, val atMillis: Long)
+
+/** The latest error the app showed, for the diagnostics screen. Kept for this session only. */
+data class ErrorRecord(val text: String, val atMillis: Long)
+
 /** A light the app knows: named, a group member, remembered, or seen this session. */
 data class KnownLight(val address: String, val alias: String?, val info: AdvertisementInfo?) {
     val name: String
@@ -104,7 +110,12 @@ data class ControlState(
     val sent: Map<String, SentState>,
     /** The latest status each light reported, keyed by upper-case address. */
     val reported: Map<String, ReportedState> = emptyMap(),
+    /** The latest signal strength each light advertised with, keyed by upper-case address. */
+    val signals: Map<String, SignalReading> = emptyMap(),
+    val lastError: ErrorRecord? = null,
 ) {
+    fun signal(address: String): SignalReading? = signals[address.uppercase(Locale.ROOT)]
+
     fun reported(address: String): ReportedState? = reported[address.uppercase(Locale.ROOT)]
 
     fun light(address: String): KnownLight? {

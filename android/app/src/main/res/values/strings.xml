@@ -249,6 +249,34 @@
     <string name="settings_title">Asetukset</string>
     <string name="mesh_credentials_help">Valot hyväksyvät yhteyden vain oikealla mesh-nimellä ja salasanalla. Tunnukset tallennetaan vain tähän puhelimeen, eikä niitä varmuuskopioida.</string>
 
+    <string name="settings_diagnostics">Diagnostiikka</string>
+    <string name="settings_diagnostics_help">Yhteyksien tila, valojen signaalinvoimakkuus ja viimeisin virhe.</string>
+
+    <!-- Diagnostics. Never shows the mesh name or password, so the copied report can be shared. -->
+    <string name="diagnostics_title">Diagnostiikka</string>
+    <string name="diagnostics_help">Näkymä kertoo, miksi valoa ei ehkä tavoiteta. Skannaa päivittää signaalinvoimakkuudet kuuntelemalla mainoksia; valoille ei lähetetä mitään. Yhdistetty valo ei mainosta, joten sen signaali on edellisestä skannauksesta.</string>
+    <string name="diagnostics_scan">Skannaa</string>
+    <string name="diagnostics_copy">Kopioi raportti</string>
+    <string name="diagnostics_copied">Raportti kopioitiin.</string>
+    <string name="diagnostics_bluetooth">Bluetooth</string>
+    <string name="diagnostics_adapter_found">Sovitin: löytyi</string>
+    <string name="diagnostics_adapter_missing">Sovitin: tässä laitteessa ei ole Bluetooth-sovitinta</string>
+    <string name="diagnostics_permission_granted">Bluetooth-lupa: myönnetty</string>
+    <string name="diagnostics_permission_missing">Bluetooth-lupa: puuttuu. Anna se sovelluksen asetuksista tai skannaamalla.</string>
+    <string name="diagnostics_bluetooth_on">Bluetooth: päällä</string>
+    <string name="diagnostics_bluetooth_off">Bluetooth: pois päältä tai ei luettavissa ilman lupaa</string>
+    <string name="diagnostics_versions">Android %1$s (API %2$d) · sovellus %3$s</string>
+    <string name="diagnostics_lights">Valot</string>
+    <string name="diagnostics_no_lights">Valoja ei vielä tunneta. Skannaa löytääksesi ne.</string>
+    <string name="diagnostics_link">Yhteys: %1$s</string>
+    <string name="diagnostics_signal">Signaali: %1$d dBm (skannattu klo %2$s)</string>
+    <string name="diagnostics_signal_weak">%1$s, heikko: siirrä puhelin lähemmäs</string>
+    <string name="diagnostics_signal_none">Signaali: ei mitattu tämän istunnon aikana</string>
+    <string name="diagnostics_mesh">Mesh-osoite 0x%1$s</string>
+    <string name="diagnostics_last_error">Viimeisin virhe</string>
+    <string name="diagnostics_no_errors">Ei virheitä tämän istunnon aikana.</string>
+    <string name="diagnostics_error_at">Klo %1$s: %2$s</string>
+
     <!-- Dialogs for names, groups and scenes. -->
     <string name="rename_light_title">Nimeä valo %1$s</string>
     <string name="group_needs_lights">Skannaa ensin valot, jotta ne voi lisätä ryhmään.</string>

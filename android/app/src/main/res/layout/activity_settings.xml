@@ -126,6 +126,33 @@
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:layout_marginTop="24dp"
+                android:accessibilityHeading="true"
+                android:paddingStart="4dp"
+                android:paddingEnd="4dp"
+                android:text="@string/settings_diagnostics"
+                android:textAppearance="@style/TextAppearance.BleMeshCtl.Section"
+                tools:targetApi="p" />
+
+            <Button
+                android:id="@+id/diagnosticsButton"
+                style="@style/Widget.BleMeshCtl.Button"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:text="@string/settings_diagnostics" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:paddingStart="4dp"
+                android:paddingEnd="4dp"
+                android:text="@string/settings_diagnostics_help"
+                android:textAppearance="@style/TextAppearance.BleMeshCtl.Caption" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
                 android:layout_marginTop="32dp"
                 android:paddingStart="4dp"
                 android:paddingEnd="4dp"
