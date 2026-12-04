@@ -104,9 +104,22 @@ class LoginTests {
             TelinkProtocol.deriveSessionKey("BleMesh", "wrong", localRandom, response)
         }
         assertEquals("Telink pairing proof did not match the supplied credentials", error.message)
-        assertThrows(TelinkProtocolException::class.java) {
+        assertThrows(LoginRejectedException::class.java) {
             TelinkProtocol.deriveSessionKey("BleMesh", "mesh123", localRandom, byteArrayOf(0x0E) + ByteArray(16))
         }
+    }
+
+    @Test
+    fun rejectedLoginReplyFromTheLight() {
+        // Captured from the tested light for a wrong password and a wrong mesh name; see test_protocol.py.
+        val error = assertThrows(LoginRejectedException::class.java) {
+            TelinkProtocol.deriveSessionKey("BleMesh", "wrong", hex("0102030405060708"), hex("0e"))
+        }
+        assertEquals("the light rejected the mesh name or password", error.message)
+        val other = assertThrows(TelinkProtocolException::class.java) {
+            TelinkProtocol.deriveSessionKey("BleMesh", "mesh123", hex("0102030405060708"), byteArrayOf(0x0D) + ByteArray(16))
+        }
+        assertTrue(other !is LoginRejectedException)
     }
 
     @Test

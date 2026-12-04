@@ -8,7 +8,7 @@ import android.widget.CheckBox
 import android.widget.EditText
 import io.github.topiautio.blemeshctl.R
 
-/** Mesh credentials, the pure black theme and the safety note. Nothing here talks to a light. */
+/** Mesh credentials, the pure black theme, the way to diagnostics and the safety note. Nothing here talks to a light. */
 class SettingsActivity : BaseActivity() {
     private lateinit var meshNameInput: EditText
     private lateinit var passwordInput: EditText
@@ -30,6 +30,7 @@ class SettingsActivity : BaseActivity() {
                 applyThemeIfChanged()
             }
         }
+        findViewById<View>(R.id.diagnosticsButton).setOnClickListener { startActivity(DiagnosticsActivity.intent(this)) }
         findViewById<View>(R.id.backButton).setOnClickListener { finish() }
     }
 

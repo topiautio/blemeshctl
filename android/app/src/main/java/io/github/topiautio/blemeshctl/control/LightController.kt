@@ -14,6 +14,7 @@ import io.github.topiautio.blemeshctl.library.LightLibrary
 import io.github.topiautio.blemeshctl.library.LightNames
 import io.github.topiautio.blemeshctl.library.Scene
 import io.github.topiautio.blemeshctl.protocol.AdvertisementInfo
+import io.github.topiautio.blemeshctl.protocol.LoginRejectedException
 import io.github.topiautio.blemeshctl.protocol.TelinkProtocol
 import io.github.topiautio.blemeshctl.protocol.TelinkProtocolException
 import io.github.topiautio.blemeshctl.script.BleMeshScript
@@ -88,6 +89,10 @@ class LightController(
     private val groupLinks = LinkedHashMap<String, LightLink>()
     private val sent = LinkedHashMap<String, SentState>()
     private val reported = LinkedHashMap<String, ReportedState>()
+
+    /** Signal strengths from advertisements; a connection from cached details carries none. */
+    private val signals = LinkedHashMap<String, SignalReading>()
+    private var lastError: ErrorRecord? = null
     private var lastUsed: String? = null
     private var operationJob: Job? = null
     private var programJob: Job? = null
@@ -135,6 +140,8 @@ class LightController(
             status = status,
             sent = sent.toMap(),
             reported = reported.toMap(),
+            signals = signals.toMap(),
+            lastError = lastError,
         )
 
     /** A scan, command, script or scene is running. */
@@ -166,7 +173,13 @@ class LightController(
             is BleMeshException -> "Bluetooth-virhe"
             else -> "Virhe"
         }
-        status = StatusMessage("$prefix: ${exception.message ?: exception.javaClass.simpleName}", true)
+        val text = if (exception is LoginRejectedException) {
+            "Valo hylkäsi mesh-nimen tai salasanan. Tarkista ne Asetuksista."
+        } else {
+            "$prefix: ${exception.message ?: exception.javaClass.simpleName}"
+        }
+        status = StatusMessage(text, true)
+        lastError = ErrorRecord(text, clock())
         notifyChanged()
     }
 
@@ -502,6 +515,7 @@ class LightController(
                     },
                     onMemberFailed = { result ->
                         if (result.failure == FailureKind.UNREACHABLE) unreachable += result.address
+                        lastError = ErrorRecord(failureText(result).removePrefix("• "), clock())
                         postStatus("$lastProgress\n${failureText(result)}".trim())
                     },
                     onCommand = { command, snapshot ->
@@ -756,6 +770,7 @@ class LightController(
     private fun learn(info: AdvertisementInfo, remember: Boolean) {
         val address = info.address.uppercase(Locale.ROOT)
         lightInfo[address] = info
+        info.rssi?.let { signals[address] = SignalReading(it, clock()) }
         discovered += address
         unreachable -= address
         if (remember) setLastUsed(address)

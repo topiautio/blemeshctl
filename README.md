@@ -81,6 +81,10 @@ advertised Telink mesh address, product ID, and raw status byte:
 blemeshctl scan
 ```
 
+`rssi` is the signal strength in dBm; below about -85 dBm connections start to
+fail. If a command fails or no light shows up, run `blemeshctl doctor` (see
+[Troubleshooting](#troubleshooting)).
+
 Control a light by its MAC address:
 
 ```bash
@@ -422,7 +426,8 @@ The `android/` directory holds a native Android app that uses the same Telink
 protocol, `.blemesh` script language, and safety limits as the CLI. The
 interface is in Finnish and follows the system dark theme on Android 10 and
 newer; **Asetukset** (the slider icon on the home screen) holds the mesh name
-and password and can switch the dark theme to pure black for AMOLED screens.
+and password, can switch the dark theme to pure black for AMOLED screens, and
+opens **Diagnostiikka** (see [Troubleshooting](#troubleshooting)).
 
 The home screen, **Valot**, shows groups and lights as cards. On first start
 the app scans for 8 seconds once Bluetooth is on and the app has the Bluetooth
@@ -545,6 +550,60 @@ a build signed with a different key is installed, such as a local debug build,
 uninstall it first. That also clears its remembered lights, names, groups,
 scenes, mesh credentials, and script.
 
+## Troubleshooting
+
+`doctor` checks, in order, everything a command needs and stops at the first
+problem with a fix for it:
+
+```bash
+blemeshctl doctor
+blemeshctl doctor --address A4:C1:38:93:1B:72
+blemeshctl doctor --light desk --mesh-name MyMesh --password MyPassword
+```
+
+```text
+ok    BlueZ is running
+ok    Bluetooth adapter hci0 (14:13:33:84:36:F8) is on
+ok    A4:C1:38:93:1B:72 (mesh 0x0067, RSSI -52 dBm) is advertising
+ok    Logged in to A4:C1:38:93:1B:72 with mesh name 'BleMesh'; nothing was sent to the light
+No problems found.
+```
+
+The login check connects, authenticates, and disconnects; it sends nothing that
+changes the light. `doctor` exits with status 1 if a check failed. It takes the
+same `--mesh-name` and `--password` as the other commands and never prints the
+password. `--timeout` sets the scan time (8 seconds by default).
+
+| Message | Cause and fix |
+| --- | --- |
+| `blemeshctl needs Linux and BlueZ` | The CLI only works with BlueZ on Linux. |
+| `Could not ask the D-Bus system bus about BlueZ` | D-Bus is not running or not reachable from this session. Check `systemctl status dbus`. |
+| `BlueZ (bluetoothd) is not running` | Install BlueZ and start it: `sudo systemctl enable --now bluetooth`. |
+| `No Bluetooth adapter was found` | Plug in or enable an adapter, and check that the kernel found it: `dmesg \| grep -i bluetooth`. If a hardware switch or airplane mode blocks Bluetooth, the fix says so. |
+| `Bluetooth adapter hci0 is off` | `bluetoothctl power on`, or `rfkill unblock bluetooth` when rfkill blocks it. A hardware block needs the switch or airplane mode turned off. |
+| `Scanning failed: ...` | Another program may be scanning, or BlueZ is stuck. Retry, or `sudo systemctl restart bluetooth`. |
+| `No compatible light was advertising` or `ADDRESS was not advertising` | The light has no power, is out of range, or another device is connected to it. A connected light stops advertising, so close the phone app and other controllers. Other compatible lights that were seen are listed. |
+| `... is advertising, but the signal is weak` (`warn`) | Below -85 dBm. Move the computer or adapter closer. The login is still tried. |
+| `Found N compatible lights` then `skip  Login` | Several lights are visible. Pass `--address` to check one. |
+| `A keepalive daemon is connected ...` then `skip` | The daemon already holds a logged-in connection, so the light is not advertising. Run `blemeshctl daemon stop --address ...` to check from scratch. |
+| `ADDRESS rejected the mesh name or password` | The light answered the login with `0e`, its refusal. Check `--mesh-name` and `--password`; the defaults are `BleMesh` and `mesh123`. |
+| `... answered the login with something unexpected` | The reply was neither a login nor a refusal. Retry; the light may not use this protocol. |
+| `Could not connect to ADDRESS` | The connection itself failed. Make sure no other device is connected and retry; `bluetoothctl remove ADDRESS` clears a stale BlueZ entry. |
+
+The refusal byte `0e` was captured from the tested light, for both a wrong
+password and a wrong mesh name. Commands report the same `rejected the mesh name
+or password` error.
+
+On Android, **Diagnostiikka** in **Asetukset** shows the same facts for the
+app: whether the phone has a Bluetooth adapter, the permission, and Bluetooth
+switched on; each known light's connection, its signal strength in the latest
+scan (marked weak below -85 dBm) and mesh address; what was last sent and what
+the light last reported; and the latest error with its time. **Skannaa**
+updates the signal strengths and sends nothing to the lights. A connected light
+does not advertise, so its signal is from the scan before it connected.
+**Kopioi raportti** copies the report for a bug report. It never contains the
+mesh name or password.
+
 ## How it works
 
 This is a legacy proprietary Telink mesh protocol, not Bluetooth SIG Mesh. The
@@ -580,7 +639,8 @@ python -m unittest discover -s tests -v
 The unit tests cover advertisement parsing, authentication key derivation,
 the command-frame layout, the Telink command-encryption test vector, script
 parsing and execution, retained GATT sessions, and the daemon's socket and
-idle-timeout lifecycle. They need no Bluetooth hardware.
+idle-timeout lifecycle, and each `doctor` check with faked BlueZ, scan, and login
+results. They need no Bluetooth hardware.
 
 ### Standalone executable
 

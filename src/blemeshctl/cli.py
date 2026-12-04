@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, NoReturn
 
-from . import config, timers
+from . import config, doctor, timers
 from .client import (
     BROADCAST_MESH_ADDRESS,
     DEFAULT_CONNECTION_SCAN_TIMEOUT,
@@ -358,6 +358,24 @@ def build_parser() -> argparse.ArgumentParser:
         help="only enable notifications; do not send the 0xDA status query",
     )
 
+    doctor_parser = subcommands.add_parser(
+        "doctor",
+        help="check BlueZ, the adapter, scanning, and the login, with a fix for each failure",
+        description=(
+            "Check, in order, that BlueZ is running, that a Bluetooth adapter exists and is on, that a "
+            "compatible light is advertising, and that the mesh name and password log in to it. It stops "
+            "at the first failure and prints a fix. The login check connects, authenticates, and "
+            "disconnects; nothing that changes a light is sent. Exits 1 if a check failed."
+        ),
+    )
+    doctor_target = doctor_parser.add_mutually_exclusive_group()
+    doctor_target.add_argument("--address", help="Bluetooth MAC address of the light to check")
+    doctor_target.add_argument("--light", metavar="NAME", help="alias or MAC address of the light to check")
+    doctor_parser.add_argument("--mesh-name", default=DEFAULT_MESH_NAME, help=f"mesh name (default: {DEFAULT_MESH_NAME})")
+    doctor_parser.add_argument("--password", default=DEFAULT_PASSWORD, help="mesh password")
+    doctor_parser.add_argument("--timeout", type=float, default=8.0, help="scan time in seconds (default: 8)")
+    doctor_parser.add_argument("--connect-timeout", type=float, default=20.0, help="connection timeout in seconds")
+
     daemon = subcommands.add_parser("daemon", help="inspect or stop a local keepalive connection")
     daemon.add_argument("action", choices=("status", "stop"), help="daemon action")
     daemon.add_argument("--address", help="Bluetooth MAC address for the retained connection")
@@ -453,6 +471,33 @@ async def _run_probe_state(arguments: argparse.Namespace) -> int:
         return 1
     for notification in capture.notifications:
         print(_format_notification(notification))
+    return 0
+
+
+async def _run_doctor(arguments: argparse.Namespace, probes: doctor.DoctorProbes | None = None) -> int:
+    address = arguments.address
+    if arguments.light is not None:
+        registry = config.LightRegistry() if config.is_address(arguments.light) else config.load_lights()
+        light = config.resolve_light(registry, arguments.light)
+        if light.is_group:
+            raise BleMeshError("doctor checks one light; name a single alias or MAC address")
+        address = light.addresses[0]
+    if arguments.timeout <= 0:
+        raise BleMeshError("--timeout must be positive")
+    options = doctor.DoctorOptions(
+        address=address,
+        mesh_name=arguments.mesh_name,
+        password=arguments.password,
+        scan_timeout=arguments.timeout,
+        connect_timeout=arguments.connect_timeout,
+    )
+    results = await doctor.run_doctor(
+        options, probes, report=lambda result: print(doctor.format_result(result), flush=True)
+    )
+    if doctor.failed(results):
+        print("A check failed; see the fix above.")
+        return 1
+    print("No problems found.")
     return 0
 
 
@@ -1166,6 +1211,8 @@ async def run(arguments: argparse.Namespace) -> int:
         return 0
     if arguments.command == "state":
         return await _run_state(arguments)
+    if arguments.command == "doctor":
+        return await _run_doctor(arguments)
     if arguments.command == "probe-state":
         return await _run_probe_state(arguments)
     if arguments.command == "alias":
