@@ -42,7 +42,7 @@ class TimerTexts(
             if (summary.colourHex != null) {
                 text.get(R.string.timer_desc_fade_colour, summary.colourHex, summary.from, to, over)
             } else {
-                text.get(R.string.timer_desc_fade_white, summary.whiteKelvin ?: 0, summary.from, to, over)
+                text.get(R.string.timer_desc_fade_white, summary.from, to, over)
             }
         }
     }

@@ -679,11 +679,11 @@ class SceneCommandTests(CliTestCase):
 
     def test_scene_save_white_and_on_off(self) -> None:
         self.run_cli(["scene", "save", "bright", "--white"])
-        self.run_cli(["scene", "save", "warm", "--white", "2700", "--brightness", "60"])
+        self.run_cli(["scene", "save", "dim", "--white", "--brightness", "60"])
         self.run_cli(["scene", "save", "dark", "--off"])
 
-        self.assertEqual(config.read_scene("bright"), "white 4600K 100\n")
-        self.assertEqual(config.read_scene("warm"), "white 2700K 60\n")
+        self.assertEqual(config.read_scene("bright"), "white 100\n")
+        self.assertEqual(config.read_scene("dim"), "white 60\n")
         self.assertEqual(config.read_scene("dark"), "off\n")
         with self.assertRaisesRegex(ConfigError, "--brightness applies only"):
             self.run_cli(["scene", "save", "lit", "--on", "--brightness", "5"])

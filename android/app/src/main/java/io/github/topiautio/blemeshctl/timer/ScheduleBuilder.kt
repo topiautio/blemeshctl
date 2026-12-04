@@ -26,7 +26,6 @@ data class ScheduleInput(
     val fadeColour: FadeColour = FadeColour.WHEEL,
     /** The colour wheel's selection as `rrggbb`. */
     val wheelColour: String? = null,
-    val whiteKelvin: Int = TelinkProtocol.WHITE_NEUTRAL_KELVIN,
     val fadeDurationText: String = "",
     val fromText: String = "",
     val toText: String = "",
@@ -42,7 +41,7 @@ data class TimerSummary(
     val action: TimerAction,
     val sceneName: String? = null,
     val colourHex: String? = null,
-    val whiteKelvin: Int? = null,
+    val white: Boolean = false,
     val from: Int = 100,
     /** Null means the fade ends with the light switched off. */
     val to: Int? = null,
@@ -169,19 +168,19 @@ object ScheduleBuilder {
             percent(input.toText) ?: return ScheduleResult.Invalid(ScheduleField.FADE_TO, ScheduleProblem.BAD_PERCENT)
         }
         val colour = if (input.fadeColour == FadeColour.WHEEL) input.wheelColour else null
-        val kelvin = if (input.fadeColour == FadeColour.WHITE) input.whiteKelvin else null
+        val white = input.fadeColour == FadeColour.WHITE
         if (input.fadeColour == FadeColour.WHEEL && colour == null) {
             return ScheduleResult.Invalid(ScheduleField.FADE_COLOUR, ScheduleProblem.BAD_COLOUR)
         }
         val text = try {
-            FadeProgram.text(colour, kelvin, from, to, fadeSeconds.toInt())
+            FadeProgram.text(colour, white, from, to, fadeSeconds.toInt())
         } catch (exception: TimerException) {
             return ScheduleResult.Invalid(ScheduleField.FADE_COLOUR, ScheduleProblem.BAD_COLOUR, exception.message)
         }
         val summary = TimerSummary(
             action = TimerAction.FADE,
             colourHex = colour?.let { hexOf(it) },
-            whiteKelvin = kelvin,
+            white = white,
             from = from,
             to = to,
             fadeSeconds = fadeSeconds,

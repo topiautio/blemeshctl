@@ -256,19 +256,18 @@ object BleMeshScript {
 
         private fun parseWhite(line: SourceLine, words: List<String>): LightCommand {
             val arguments = words.drop(1)
-            val usage = "white takes an optional temperature such as 2700K, then an optional brightness from 1 through 100"
+            val usage = "white takes an optional brightness from 1 through 100"
             if (arguments.size > 2) throw error(line, usage)
             var next = 0
-            var temperature = TelinkProtocol.WHITE_NEUTRAL_KELVIN
             val first = arguments.firstOrNull()
             if (first != null && (first.endsWith("K") || first.endsWith("k"))) {
+                // Older scripts and saved scenes name a temperature such as 4600K. The light has
+                // only one visible white channel, so it is accepted and ignored.
                 next++
                 val kelvin = first.dropLast(1)
                 if (kelvin.isEmpty() || !kelvin.all { it in '0'..'9' }) {
-                    throw error(line, "white temperature must be whole kelvin such as 2700K")
+                    throw error(line, "a white temperature from an older script must be whole kelvin such as 4600K")
                 }
-                // Digits too long for an Int are still out of range, not malformed.
-                temperature = kelvin.toIntOrNull() ?: Int.MAX_VALUE
             }
             var brightness = 100
             if (next < arguments.size) {
@@ -277,13 +276,13 @@ object BleMeshScript {
             }
             if (next < arguments.size) throw error(line, usage)
             val parameters = try {
-                TelinkProtocol.whiteParameters(temperature, brightness)
+                TelinkProtocol.whiteParameters(brightness)
             } catch (exception: TelinkProtocolException) {
                 throw error(line, exception.message ?: "invalid white light")
             }
             return LightCommand(
                 line.number,
-                "white $temperature K, brightness $brightness",
+                "white, brightness $brightness",
                 TelinkProtocol.COMMAND_WHITE,
                 parameters,
             )

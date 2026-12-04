@@ -4,7 +4,7 @@ import asyncio
 import io
 import tempfile
 import unittest
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest.mock import AsyncMock, patch
 
@@ -82,13 +82,14 @@ class ScriptParserTests(unittest.TestCase):
         self.assertEqual(repeat.body[0].parameters, rgb_parameters(0, 255, 0, 65))
         self.assertEqual(repeat.body[1], Delay(5, 0.25))
 
-    def test_white_takes_optional_temperature_then_brightness(self) -> None:
+    def test_white_takes_an_optional_brightness_and_ignores_an_old_temperature(self) -> None:
         # Shared with android/app/src/test/.../BleMeshScriptTest.kt.
         cases = {
-            "white": ("white 4600 K, brightness 100", "64000000ffff0000"),
-            "white 60": ("white 4600 K, brightness 60", "3c000000ffff0000"),
-            "white 2700K": ("white 2700 K, brightness 100", "64000000ff000000"),
-            "white 5000k 60": ("white 5000 K, brightness 60", "3c000000c9ff0000"),
+            "white": ("white, brightness 100", "6400000000ff0000"),
+            "white 60": ("white, brightness 60", "3c00000000ff0000"),
+            "white 2700K": ("white, brightness 100", "6400000000ff0000"),
+            "white 5000k 60": ("white, brightness 60", "3c00000000ff0000"),
+            "white 99999999999K 1": ("white, brightness 1", "0100000000ff0000"),
         }
         for text, (description, parameters) in cases.items():
             with self.subTest(text=text):
@@ -107,12 +108,10 @@ class ScriptParserTests(unittest.TestCase):
             "color gg0000": "only hexadecimal digits",
             "wait 0": "wait must be a positive, finite duration",
             "rainbow 0": "wait must be a positive, finite duration",
-            "white 60 2700K": "white takes an optional temperature",
-            "white 2700K 60 1": "white takes an optional temperature",
+            "white 60 2700K": "white takes an optional brightness",
+            "white 2700K 60 1": "white takes an optional brightness",
             "white 27O0K": "whole kelvin",
             "white K": "whole kelvin",
-            "white 2699K": "colour temperature must be from 2700 K through 6500 K",
-            "white 99999999999K": "colour temperature must be from 2700 K through 6500 K",
             "white 4600K 0": "brightness must be from 1 through 100",
             "white bright": "brightness must be an integer",
         }
@@ -264,7 +263,7 @@ class ScriptCliTests(unittest.TestCase):
 
     def test_regular_white_command_sends_white_parameters(self) -> None:
         arguments = build_parser().parse_args(
-            ["white", "--temperature", "2700", "--brightness", "60", "--address", ADDRESS]
+            ["white", "--brightness", "60", "--address", ADDRESS]
         )
         socket_path = Path("/tmp/blemeshctl-white-test.sock")
         request = AsyncMock(
@@ -279,10 +278,10 @@ class ScriptCliTests(unittest.TestCase):
 
         self.assertEqual(result, 0)
         self.assertEqual(request.await_args.args[0]["opcode"], COMMAND_WHITE)
-        self.assertEqual(request.await_args.args[0]["parameters"], "3c000000ff000000")
-        self.assertIn("white 2700 K, brightness 60 command sent", output.getvalue())
+        self.assertEqual(request.await_args.args[0]["parameters"], "3c00000000ff0000")
+        self.assertIn("white, brightness 60 command sent", output.getvalue())
 
-    def test_white_command_defaults_to_both_white_channels_at_full(self) -> None:
+    def test_white_command_defaults_to_full_brightness(self) -> None:
         arguments = build_parser().parse_args(["white", "--address", ADDRESS])
         request = AsyncMock(
             return_value={"address": ADDRESS, "mesh_address": 0x67, "reused": False, "idle_timeout": 60.0}
@@ -294,15 +293,19 @@ class ScriptCliTests(unittest.TestCase):
         ):
             asyncio.run(run(arguments))
 
-        self.assertEqual(request.await_args.args[0]["parameters"], "64000000ffff0000")
+        self.assertEqual(request.await_args.args[0]["parameters"], "6400000000ff0000")
+
+    def test_white_no_longer_takes_a_temperature(self) -> None:
+        with redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            build_parser().parse_args(["white", "--temperature", "2700", "--address", ADDRESS])
 
     def test_out_of_range_white_command_makes_no_daemon_request(self) -> None:
-        arguments = build_parser().parse_args(["white", "--temperature", "9000", "--address", ADDRESS])
+        arguments = build_parser().parse_args(["white", "--brightness", "101", "--address", ADDRESS])
         request = AsyncMock()
         with (
             patch("blemeshctl.cli.socket_path_for_address", return_value=Path("/tmp/blemeshctl-white-test.sock")),
             patch("blemeshctl.cli.request_daemon", new=request),
-            self.assertRaisesRegex(TelinkProtocolError, "colour temperature"),
+            self.assertRaisesRegex(TelinkProtocolError, "brightness must be from 1 through 100"),
         ):
             asyncio.run(run(arguments))
 

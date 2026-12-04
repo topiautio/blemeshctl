@@ -200,8 +200,8 @@ class BleMeshController:
     async def set_rgb(self, red: int, green: int, blue: int, brightness: int) -> AdvertisementInfo:
         return await self.send(COMMAND_RGB, rgb_parameters(red, green, blue, brightness))
 
-    async def set_white(self, temperature: int, brightness: int) -> AdvertisementInfo:
-        return await self.send(COMMAND_WHITE, white_parameters(temperature, brightness))
+    async def set_white(self, brightness: int) -> AdvertisementInfo:
+        return await self.send(COMMAND_WHITE, white_parameters(brightness))
 
 
 class BleMeshSession:

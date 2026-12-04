@@ -11,7 +11,7 @@ sealed interface SceneControls {
 
     data class Colour(val red: Int, val green: Int, val blue: Int, val brightness: Int) : SceneControls
 
-    data class White(val kelvin: Int, val brightness: Int) : SceneControls
+    data class White(val brightness: Int) : SceneControls
 }
 
 /** Turns the current controls into scene text in the ordinary `.blemesh` syntax. */
@@ -33,8 +33,8 @@ object SceneText {
                     "on\ncolor ${hex(controls.red)}${hex(controls.green)}${hex(controls.blue)} ${controls.brightness}\n"
                 }
                 is SceneControls.White -> {
-                    TelinkProtocol.whiteParameters(controls.kelvin, controls.brightness)
-                    "on\nwhite ${controls.kelvin}K ${controls.brightness}\n"
+                    TelinkProtocol.whiteParameters(controls.brightness)
+                    "on\nwhite ${controls.brightness}\n"
                 }
             }
         } catch (exception: TelinkProtocolException) {

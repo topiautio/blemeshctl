@@ -204,8 +204,8 @@ class SceneStorageTests(ConfigDirectoryMixin):
             "off\n": config.scene_text(off=True),
             "color 00ff00 100\n": config.scene_text(color="#00FF00"),
             "color ff8800 40\n": config.scene_text(color="ff8800", brightness=40),
-            "white 4600K 100\n": config.scene_text(white=4600),
-            "white 2700K 60\n": config.scene_text(white=2700, brightness=60),
+            "white 100\n": config.scene_text(white=True),
+            "white 60\n": config.scene_text(white=True, brightness=60),
         }
         for expected, text in cases.items():
             with self.subTest(text=text):
@@ -240,7 +240,7 @@ class SceneStorageTests(ConfigDirectoryMixin):
         with self.assertRaisesRegex(ScriptError, "scene evening:2: unknown instruction"):
             config.save_scene("evening", "on\nflash\n")
         with self.assertRaisesRegex(ScriptError, "brightness"):
-            config.save_scene("evening", config.scene_text(white=2700, brightness=0))
+            config.save_scene("evening", config.scene_text(white=True, brightness=0))
         self.assertFalse(self.config_home.exists())
 
     def test_scene_names_cannot_leave_the_scene_directory(self) -> None:

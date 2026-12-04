@@ -29,9 +29,6 @@ from .protocol import (
     COMMAND_WHITE,
     DEFAULT_MESH_NAME,
     DEFAULT_PASSWORD,
-    WHITE_COOLEST_KELVIN,
-    WHITE_NEUTRAL_KELVIN,
-    WHITE_WARMEST_KELVIN,
     TelinkProtocolError,
     describe_notification,
     off_parameters,
@@ -207,14 +204,7 @@ def _add_scene_parser(subcommands: argparse._SubParsersAction) -> None:
     content.add_argument("--on", action="store_true", help="turn the light on")
     content.add_argument("--off", action="store_true", help="turn the light off")
     content.add_argument("--color", metavar="RGB", help="solid RGB colour such as 00ff00")
-    content.add_argument(
-        "--white",
-        type=int,
-        nargs="?",
-        const=WHITE_NEUTRAL_KELVIN,
-        metavar="KELVIN",
-        help=f"white LEDs at an optional temperature (default {WHITE_NEUTRAL_KELVIN}); give NAME first",
-    )
+    content.add_argument("--white", action="store_true", help="the white LEDs")
     content.add_argument(
         "--from-file", metavar="PATH", help="script file to validate and save, or '-' for standard input"
     )
@@ -274,15 +264,6 @@ def build_parser() -> argparse.ArgumentParser:
     _add_delay_option(color)
 
     white = subcommands.add_parser("white", help="switch to the white LEDs instead of an RGB colour")
-    white.add_argument(
-        "--temperature",
-        type=int,
-        default=WHITE_NEUTRAL_KELVIN,
-        help=(
-            f"colour temperature in kelvin from {WHITE_WARMEST_KELVIN} (warm) through "
-            f"{WHITE_COOLEST_KELVIN} (cool); the default {WHITE_NEUTRAL_KELVIN} sets both white channels to full"
-        ),
-    )
     white.add_argument("--brightness", type=int, default=100, help="brightness from 1 through 100")
     _add_connection_options(white)
     _add_delay_option(white)
@@ -305,14 +286,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     fade_colour = fade.add_mutually_exclusive_group()
     fade_colour.add_argument("--color", metavar="RGB", help="colour to dim, such as ff8800")
-    fade_colour.add_argument(
-        "--white",
-        type=int,
-        nargs="?",
-        const=WHITE_NEUTRAL_KELVIN,
-        metavar="KELVIN",
-        help=f"dim the white LEDs at an optional temperature (default {WHITE_NEUTRAL_KELVIN})",
-    )
+    fade_colour.add_argument("--white", action="store_true", help="dim the white LEDs")
     fade.add_argument("--from", dest="fade_from", type=int, default=100, metavar="N", help="starting brightness 1-100 (default 100)")
     fade.add_argument(
         "--to", dest="fade_to", type=_fade_target, default=None, metavar="N|off",
@@ -925,8 +899,8 @@ def _one_shot_command(arguments: argparse.Namespace) -> tuple[int, bytes, str]:
     if arguments.command == "off":
         return COMMAND_ON_OFF, off_parameters(), "off"
     if arguments.command == "white":
-        parameters = white_parameters(arguments.temperature, arguments.brightness)
-        return COMMAND_WHITE, parameters, f"white {arguments.temperature} K, brightness {arguments.brightness}"
+        parameters = white_parameters(arguments.brightness)
+        return COMMAND_WHITE, parameters, f"white, brightness {arguments.brightness}"
     if arguments.command == "color":
         red, green, blue = parse_rgb(arguments.rgb)
         parameters = rgb_parameters(red, green, blue, arguments.brightness)
@@ -1080,7 +1054,7 @@ def _scheduled_program(arguments: argparse.Namespace) -> tuple[str, str, str]:
         text = config.scene_text(color=arguments.rgb, brightness=arguments.brightness)
         description, source = text.strip(), "color"
     elif command == "white":
-        text = config.scene_text(white=arguments.temperature, brightness=arguments.brightness)
+        text = config.scene_text(white=True, brightness=arguments.brightness)
         description, source = text.strip(), "white"
     elif command == "script":
         source = str(arguments.script)

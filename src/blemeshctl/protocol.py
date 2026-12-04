@@ -24,10 +24,6 @@ COMMAND_STATUS_QUERY = 0xDA
 COMMAND_STATUS_REPORT = 0xDB
 COMMAND_ONLINE_STATUS_REPORT = 0xDC
 
-WHITE_WARMEST_KELVIN = 2700
-WHITE_NEUTRAL_KELVIN = 4600
-WHITE_COOLEST_KELVIN = 6500
-
 
 class TelinkProtocolError(ValueError):
     """Raised when an advertisement, login response, or command is invalid."""
@@ -51,8 +47,8 @@ class LightStatus:
 
     Only fields that followed known commands on a real light are named:
     brightness (byte 10, zero while off), red/green/blue (bytes 11-13), and
-    white (byte 15, which followed the cold white channel). The warm white
-    channel is not reported.
+    white (byte 15, the light's one visible white channel). Byte 14 is not
+    understood; see docs/state-readback.md.
     """
 
     source: int
@@ -330,33 +326,15 @@ def rgb_parameters(red: int, green: int, blue: int, brightness: int) -> bytes:
     return bytes((brightness, red, green, blue, 0, 0, 0, 0))
 
 
-def white_channels(temperature: int) -> tuple[int, int]:
-    """Return the ``(warm, cold)`` white LED levels for a temperature in kelvin.
-
-    Both channels are at full at 4600 K. Warmer temperatures dim the cold
-    channel and cooler ones dim the warm channel, each reaching zero at 2700 K
-    or 6500 K.
-    """
-
-    if not WHITE_WARMEST_KELVIN <= temperature <= WHITE_COOLEST_KELVIN:
-        raise TelinkProtocolError(
-            f"colour temperature must be from {WHITE_WARMEST_KELVIN} K through {WHITE_COOLEST_KELVIN} K"
-        )
-    if temperature > WHITE_NEUTRAL_KELVIN:
-        span = WHITE_COOLEST_KELVIN - WHITE_NEUTRAL_KELVIN
-        return (WHITE_COOLEST_KELVIN - temperature) * 255 // span, 255
-    span = WHITE_NEUTRAL_KELVIN - WHITE_WARMEST_KELVIN
-    return 255, (temperature - WHITE_WARMEST_KELVIN) * 255 // span
-
-
-def white_parameters(temperature: int, brightness: int) -> bytes:
+def white_parameters(brightness: int) -> bytes:
     """Build the white-LED parameter payload used by opcode ``0xF1``.
 
-    The RGB channels are zero, and bytes 4 and 5 drive the warm and cold white
-    LEDs. This is the layout telinkpp documents for Briloner Control lights.
+    The RGB channels are zero and byte 5 drives the white LEDs at full. telinkpp
+    documents byte 4 as warm white, but on the tested strip it produced no
+    light, and a payload with RGB and byte 5 all zero was ignored, so it is left
+    at zero (docs/state-readback.md).
     """
 
     if not 1 <= brightness <= 100:
         raise TelinkProtocolError("brightness must be from 1 through 100")
-    warm, cold = white_channels(temperature)
-    return bytes((brightness, 0, 0, 0, warm, cold, 0, 0))
+    return bytes((brightness, 0, 0, 0, 0, 255, 0, 0))

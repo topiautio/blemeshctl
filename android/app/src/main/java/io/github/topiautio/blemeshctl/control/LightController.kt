@@ -912,16 +912,13 @@ class LightController(
             "Väri ${command.brightness} %",
             (command.red shl 16) or (command.green shl 8) or command.blue,
         )
-        is QuickCommand.White -> {
-            val temperature = TelinkProtocol.WHITE_NEUTRAL_KELVIN
-            CommandSpec(
-                TelinkProtocol.COMMAND_WHITE,
-                TelinkProtocol.whiteParameters(temperature, command.brightness),
-                "valkoinen $temperature K, kirkkaus ${command.brightness} %",
-                "Valkoinen ${command.brightness} %",
-                WHITE_SWATCH,
-            )
-        }
+        is QuickCommand.White -> CommandSpec(
+            TelinkProtocol.COMMAND_WHITE,
+            TelinkProtocol.whiteParameters(command.brightness),
+            "valkoinen, kirkkaus ${command.brightness} %",
+            "Valkoinen ${command.brightness} %",
+            WHITE_SWATCH,
+        )
     }
 
     private class ProgramTexts(

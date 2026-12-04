@@ -45,9 +45,9 @@ class TimerTextsTests {
             text.expect(R.string.timer_desc_fade_colour, "ff8800", 100, text.expect(R.string.timer_fade_to_off), "20m"),
             texts.describe(colour),
         )
-        val white = TimerSummary(TimerAction.FADE, whiteKelvin = 4600, from = 80, to = 10, fadeSeconds = 5400)
+        val white = TimerSummary(TimerAction.FADE, white = true, from = 80, to = 10, fadeSeconds = 5400)
         assertEquals(
-            text.expect(R.string.timer_desc_fade_white, 4600, 80, text.expect(R.string.timer_percent, 10), "1h30m"),
+            text.expect(R.string.timer_desc_fade_white, 80, text.expect(R.string.timer_percent, 10), "1h30m"),
             texts.describe(white),
         )
     }

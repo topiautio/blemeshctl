@@ -52,28 +52,28 @@ class SceneTextTests {
     @Test
     fun whiteScenesRoundTripThroughTheParser() {
         for (controls in listOf(
-            SceneControls.White(TelinkProtocol.WHITE_NEUTRAL_KELVIN, 75),
-            SceneControls.White(TelinkProtocol.WHITE_WARMEST_KELVIN, 1),
-            SceneControls.White(TelinkProtocol.WHITE_COOLEST_KELVIN, 100),
+            SceneControls.White(75),
+            SceneControls.White(1),
+            SceneControls.White(100),
         )) {
             val text = SceneText.fromControls(controls)
             assertEquals(
                 text,
                 listOf(
                     on,
-                    TelinkProtocol.COMMAND_WHITE to TelinkProtocol.whiteParameters(controls.kelvin, controls.brightness).toList(),
+                    TelinkProtocol.COMMAND_WHITE to TelinkProtocol.whiteParameters(controls.brightness).toList(),
                 ),
                 commands(text),
             )
         }
-        assertEquals("on\nwhite 4600K 75\n", SceneText.fromControls(SceneControls.White(4600, 75)))
+        assertEquals("on\nwhite 75\n", SceneText.fromControls(SceneControls.White(75)))
     }
 
     @Test
     fun generatedScenesCanBeSaved() {
         val library = LightLibrary(InMemoryLibraryStorage())
 
-        library.saveScene("evening", SceneText.fromControls(SceneControls.White(2700, 40)))
+        library.saveScene("evening", SceneText.fromControls(SceneControls.White(40)))
 
         assertEquals(2, library.program(library.scene("evening")!!).size)
     }
@@ -84,8 +84,8 @@ class SceneTextTests {
             SceneControls.Colour(256, 0, 0, 50),
             SceneControls.Colour(0, -1, 0, 50),
             SceneControls.Colour(0, 0, 0, 0),
-            SceneControls.White(2699, 50),
-            SceneControls.White(4600, 101),
+            SceneControls.White(0),
+            SceneControls.White(101),
         )
         for (controls in cases) {
             assertThrows(controls.toString(), LibraryException::class.java) { SceneText.fromControls(controls) }

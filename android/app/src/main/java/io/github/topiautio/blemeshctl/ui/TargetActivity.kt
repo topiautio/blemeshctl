@@ -233,7 +233,6 @@ class TargetActivity : BaseActivity() {
         renameButton.visibility = if (isGroup) View.GONE else View.VISIBLE
         editGroupButton.visibility = if (isGroup) View.VISIBLE else View.GONE
         deleteGroupButton.visibility = if (isGroup) View.VISIBLE else View.GONE
-        whiteHint.text = getString(R.string.white_hint, TelinkProtocol.WHITE_NEUTRAL_KELVIN)
     }
 
     private fun restoreControls() {
@@ -325,13 +324,12 @@ class TargetActivity : BaseActivity() {
     private fun showSaveScene() {
         val rgb = colourWheel.selectedRgb
         val brightness = brightnessSeek.progress
-        val white = TelinkProtocol.WHITE_NEUTRAL_KELVIN
         val options = mutableListOf(
             LibraryDialogs.SceneOption(
                 getString(R.string.scene_option_colour, hex(rgb.red) + hex(rgb.green) + hex(rgb.blue), brightness),
             ) { SceneText.fromControls(SceneControls.Colour(rgb.red, rgb.green, rgb.blue, brightness)) },
-            LibraryDialogs.SceneOption(getString(R.string.scene_option_white, white, brightness)) {
-                SceneText.fromControls(SceneControls.White(white, brightness))
+            LibraryDialogs.SceneOption(getString(R.string.scene_option_white, brightness)) {
+                SceneText.fromControls(SceneControls.White(brightness))
             },
             LibraryDialogs.SceneOption(getString(R.string.turn_on)) { SceneText.fromControls(SceneControls.On) },
             LibraryDialogs.SceneOption(getString(R.string.turn_off)) { SceneText.fromControls(SceneControls.Off) },

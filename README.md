@@ -110,19 +110,21 @@ blemeshctl on \
 `white` sends the white-LED command that
 [telinkpp](https://github.com/vpaeder/telinkpp) documents from its analysis of
 the Briloner Control app. It sets the red, green, and blue channels to zero and
-drives the warm and cold white channels instead, so it is a different command
-from `color ffffff`, which mixes white from the RGB LEDs:
+turns on the white LEDs instead, so it is a different command from `color
+ffffff`, which mixes white from the RGB LEDs:
 
 ```bash
 blemeshctl white --address A4:C1:38:93:1B:72
-blemeshctl white --temperature 2700 --brightness 60 --address A4:C1:38:93:1B:72
+blemeshctl white --brightness 60 --address A4:C1:38:93:1B:72
 ```
 
-`--temperature` takes a value from 2700 K (warm) through 6500 K (cool). The
-default, 4600 K, sets both white channels to full. Away from 4600 K, one
-channel dims linearly to zero at its end of the range. The default `white`
-turned the tested light bright white. Other temperatures have not been checked
-on a physical light yet.
+There is no colour temperature. telinkpp describes separate warm and cold white
+channels, but on the tested strip, with someone watching it, the warm channel
+gave no light. A warm-only command was ignored altogether, and the previous
+colour stayed on. Lowering the cold channel only dimmed the same cool white.
+`white` therefore drives the one white channel at full and leaves brightness to
+`--brightness`. See [docs/state-readback.md](docs/state-readback.md) for the
+observations.
 
 ### Retained connections
 
@@ -164,7 +166,7 @@ A4:C1:38:93:1B:72 (mesh 0x0067): on, brightness 70, rgb #123456, white 0
 
 It prints `off` for a light that is off, and `unknown` (exit status 1) when no
 reply arrives within `--seconds` (5 by default). It never guesses from what was
-sent. `white` is the cold white level; the warm white channel is not reported.
+sent. `white` is the level of the light's white channel.
 `probe-state` is the diagnostic behind it: it prints every status notification
 as raw and decrypted hex, and `--no-query` only listens.
 
@@ -227,7 +229,7 @@ loop:
 | --- | --- |
 | `on`, `off` | Turn the light on or off |
 | `color RRGGBB [brightness]` | Set a solid colour, optionally with brightness 1–100 |
-| `white [temperatureK] [brightness]` | Switch to the white LEDs, for example `white`, `white 60`, or `white 2700K 60` |
+| `white [brightness]` | Switch to the white LEDs, for example `white` or `white 60` |
 | `wait duration` | Pause |
 | `rainbow duration` | Sweep through the saturated colour wheel, holding each step for `duration` |
 | `repeat N:` | Run the indented block `N` times |
@@ -236,9 +238,9 @@ loop:
 A duration is a positive number of seconds, optionally ending in `ms`, `s`, or
 `m`; for example `0.5`, `250ms`, `1s`, or `2m`.
 
-A `white` temperature is whole kelvin ending in `K`, from `2700K` through
-`6500K`. Without one, `white` uses `4600K`, which sets both white channels to
-full.
+Older scripts and saved scenes may give `white` a temperature such as
+`white 4600K 60`. It must still be whole kelvin ending in `K`, but it is
+ignored, because the tested light has no usable warm white channel.
 
 `rainbow` steps through all 1,530 distinct fully saturated 8-bit RGB hues, from
 red around the colour wheel and back to red, without white or pastels. One
@@ -310,7 +312,7 @@ A scene is a named, saved script in the same `.blemesh` syntax:
 
 ```bash
 blemeshctl scene save evening --color ff8800 --brightness 40
-blemeshctl scene save reading --white 2700 --brightness 60
+blemeshctl scene save reading --white --brightness 60
 blemeshctl scene save night --off
 blemeshctl scene save party --from-file examples/rainbow.blemesh
 blemeshctl scene apply evening --light office
@@ -352,7 +354,7 @@ late it was in its outcome.
 
 ```bash
 blemeshctl fade --color ff8800 --over 20m --light bedroom --in 1h
-blemeshctl fade --white 2700 --from 60 --to 10 --over 15m --light bedroom
+blemeshctl fade --white --from 60 --to 10 --over 15m --light bedroom
 ```
 
 Lights cannot report their state, so you must tell `fade` which colour to dim
@@ -398,8 +400,8 @@ starts the ramp after that delay. The output prints the timer id and the wake
 time, for example `Wake time: Sun 15 Nov 07:00`.
 
 The ramp uses RGB colour commands only. A colour command turns a light that is
-off on by itself, and the white channel is avoided because warm white
-temperatures were not usable on the tested strip. The end colour `ffb060` was
+off on by itself, and the white LEDs are avoided because the tested strip has
+no usable warm white. The end colour `ffb060` was
 chosen on that strip, where the RGB white `ffd6aa` looked bluish; edit
 `SUNRISE_KEYFRAMES` in `src/blemeshctl/timers.py` to change it. The light stays
 on at full brightness afterwards. Brightness has only 100 levels, so very short
@@ -493,13 +495,13 @@ chosen percentage). Pick a delay of 15 or 30 minutes, 1 or 2 hours, or choose
 **Muu…** and enter it as `30s`, `20m`, `2h` or `1h30m` (1 second to 24 hours);
 a fade's length is picked the same way. A fade needs a colour source because
 lights cannot report their current state: a colour picked with the wheel, or
-neutral white. The generated fade matches the CLI's `fade`, step for step.
+the white LEDs. The generated fade matches the CLI's `fade`, step for step.
 
 **Auringonnousu** is a wake-up ramp like the CLI's `sunrise`: pick the wake time
 and a length of 15, 30 (the default), 45 or 60 minutes, or 1 minute to 6 hours
 with **Muu…**. The ramp ends at the next occurrence of that time, so it has no
 delay. If less time than the length remains, the ramp is shortened; with under
-a minute left it is refused. The light stays on at warm white afterwards. The
+a minute left it is refused. The light stays on afterwards at the warm RGB colour `ffb060`. The
 program matches the CLI's `sunrise` exactly (checked against shared test
 vectors). Keep a backup alarm: it is lost if the phone restarts or the app is
 force-stopped.
