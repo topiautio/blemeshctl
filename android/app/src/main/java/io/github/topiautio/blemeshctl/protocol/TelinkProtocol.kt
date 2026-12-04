@@ -13,6 +13,29 @@ data class Rgb(val red: Int, val green: Int, val blue: Int)
 /** Warm and cold white LED levels, each from 0 through 255. */
 data class WhiteChannels(val warm: Int, val cold: Int)
 
+/**
+ * Fields of a decrypted `0xDB` status reply.
+ *
+ * Only fields that followed known commands on a real light are named: brightness (byte 10, zero
+ * while off), red/green/blue (bytes 11-13), and white (byte 15, which followed the cold white
+ * channel). The warm white channel is not reported.
+ */
+data class LightStatus(
+    val source: Int,
+    val brightness: Int,
+    val red: Int,
+    val green: Int,
+    val blue: Int,
+    val white: Int,
+) {
+    val isOn: Boolean
+        get() = brightness > 0
+
+    /** The reported colour as 0xRRGGBB. */
+    val rgb: Int
+        get() = (red shl 16) or (green shl 8) or blue
+}
+
 /** A Telink pairing request and the local random value needed to verify its response. */
 data class PairRequest(val bytes: ByteArray, val localRandom: ByteArray)
 
@@ -59,6 +82,12 @@ object TelinkProtocol {
     /** White light uses the same light-attribute opcode as RGB; only the payload differs. */
     const val COMMAND_WHITE = COMMAND_RGB
 
+    // Status read-back opcodes, from telinkpp and python-dimond, confirmed on a
+    // Briloner-compatible light; see docs/state-readback.md.
+    const val COMMAND_STATUS_QUERY = 0xDA
+    const val COMMAND_STATUS_REPORT = 0xDB
+    const val COMMAND_ONLINE_STATUS_REPORT = 0xDC
+
     const val WHITE_WARMEST_KELVIN = 2700
     const val WHITE_NEUTRAL_KELVIN = 4600
     const val WHITE_COOLEST_KELVIN = 6500
@@ -66,6 +95,7 @@ object TelinkProtocol {
     const val SERVICE_UUID = "00010203-0405-0607-0809-0a0b0c0d1910"
     const val PAIR_UUID = "00010203-0405-0607-0809-0a0b0c0d1914"
     const val COMMAND_UUID = "00010203-0405-0607-0809-0a0b0c0d1912"
+    const val NOTIFY_UUID = "00010203-0405-0607-0809-0a0b0c0d1911"
 
     private val secureRandom = SecureRandom()
 
@@ -288,6 +318,58 @@ object TelinkProtocol {
 
     fun encryptCommandFrame(sessionKey: ByteArray, address: String, frame: ByteArray): ByteArray =
         encryptCommandFrame(sessionKey, commandMacPrefix(address), frame)
+
+    /**
+     * Decrypt a notification from the status characteristic.
+     *
+     * Telink encrypts notifications with one keystream block whose counter is `0x00`, the first
+     * three little-endian MAC bytes, then packet bytes 0-4. Bytes 7 onward are XORed with it;
+     * bytes 0-6 stay in clear text. This matches telinkpp and python-dimond.
+     */
+    fun decryptNotification(sessionKey: ByteArray, commandMacPrefix: Long, packet: ByteArray): ByteArray {
+        if (sessionKey.size != 16) {
+            throw TelinkProtocolException("session key must be 16 bytes")
+        }
+        if (packet.size !in 8..20) {
+            throw TelinkProtocolException("Telink notifications must be 8 to 20 bytes")
+        }
+        val counter = ByteArray(16)
+        commandMacPrefixBytes(commandMacPrefix).copyInto(counter, 1, 0, 3)
+        packet.copyInto(counter, 4, 0, 5)
+        val stream = telinkAesBlock(sessionKey, counter)
+        val decrypted = packet.copyOf()
+        for (index in 7 until packet.size) {
+            decrypted[index] = (decrypted[index].toInt() xor stream[index - 7].toInt()).toByte()
+        }
+        return decrypted
+    }
+
+    fun decryptNotification(sessionKey: ByteArray, address: String, packet: ByteArray): ByteArray =
+        decryptNotification(sessionKey, commandMacPrefix(address), packet)
+
+    /**
+     * Return the status in a decrypted `0xDB` reply, or null for any other packet.
+     *
+     * A reply from a different mesh address than [meshAddress] is ignored. The Telink vendor
+     * bytes must match, which also catches a wrong session key.
+     */
+    fun parseStatusReport(packet: ByteArray, meshAddress: Int? = null): LightStatus? {
+        if (packet.size < 16 || packet[7].unsigned() != COMMAND_STATUS_REPORT) return null
+        if (littleEndian16(packet, 8) != TELINK_COMPANY_ID) return null
+        val source = littleEndian16(packet, 3)
+        if (meshAddress != null && source != meshAddress) return null
+        return LightStatus(
+            source = source,
+            brightness = packet[10].unsigned(),
+            red = packet[11].unsigned(),
+            green = packet[12].unsigned(),
+            blue = packet[13].unsigned(),
+            white = packet[15].unsigned(),
+        )
+    }
+
+    /** Return the `0xDA` status-query payload used by telinkpp. */
+    fun statusQueryParameters(): ByteArray = byteArrayOf(0x10)
 
     fun onParameters(): ByteArray = byteArrayOf(1, 0, 0)
 

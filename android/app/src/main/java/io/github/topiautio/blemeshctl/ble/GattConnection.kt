@@ -48,6 +48,9 @@ class GattConnection private constructor() {
     @Volatile
     private var pendingRead: CompletableDeferred<ByteArray>? = null
 
+    @Volatile
+    private var notificationListener: ((UUID, ByteArray) -> Unit)? = null
+
     private val callback = object : BluetoothGattCallback() {
         override fun onConnectionStateChange(gatt: BluetoothGatt, status: Int, newState: Int) {
             if (status == BluetoothGatt.GATT_SUCCESS && newState == BluetoothProfile.STATE_CONNECTED) {
@@ -97,6 +100,23 @@ class GattConnection private constructor() {
             status: Int,
         ) {
             completeRead(value, status, characteristic.uuid)
+        }
+
+        @Deprecated("Deprecated by Android")
+        override fun onCharacteristicChanged(gatt: BluetoothGatt, characteristic: BluetoothGattCharacteristic) {
+            // Android 13 and newer deliver the value through the overload below.
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+                @Suppress("DEPRECATION")
+                notificationListener?.invoke(characteristic.uuid, (characteristic.value ?: ByteArray(0)).copyOf())
+            }
+        }
+
+        override fun onCharacteristicChanged(
+            gatt: BluetoothGatt,
+            characteristic: BluetoothGattCharacteristic,
+            value: ByteArray,
+        ) {
+            notificationListener?.invoke(characteristic.uuid, value.copyOf())
         }
     }
 
@@ -171,9 +191,25 @@ class GattConnection private constructor() {
         }
     }
 
+    /**
+     * Deliver notifications from [characteristic] to [listener], on a binder thread.
+     *
+     * This only registers locally: it never writes the Client Characteristic Configuration
+     * descriptor. The tested Telink light leaves that write unanswered and the link then drops,
+     * yet it sends notifications once `0x01` is written to the characteristic value.
+     */
+    fun listenLocally(characteristic: BluetoothGattCharacteristic, listener: (UUID, ByteArray) -> Unit) {
+        notificationListener = listener
+        if (!requireGatt().setCharacteristicNotification(characteristic, true)) {
+            notificationListener = null
+            throw GattException("Android rejected notifications for characteristic ${characteristic.uuid}")
+        }
+    }
+
     /** Disconnect, release the Android GATT client, and fail pending operations. */
     fun close() {
         isConnected = false
+        notificationListener = null
         val currentGatt = gatt
         gatt = null
         if (currentGatt != null) {

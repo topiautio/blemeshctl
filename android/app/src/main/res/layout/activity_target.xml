@@ -122,6 +122,16 @@
             </LinearLayout>
 
             <TextView
+                android:id="@+id/reportedText"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:paddingStart="2dp"
+                android:paddingEnd="2dp"
+                android:textAppearance="@style/TextAppearance.BleMeshCtl.Caption"
+                android:visibility="gone" />
+
+            <TextView
                 android:id="@+id/lockText"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -290,6 +300,13 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp">
+
+                <Button
+                    android:id="@+id/readStateButton"
+                    style="@style/Widget.BleMeshCtl.Button"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/read_state_action" />
 
                 <Button
                     android:id="@+id/timerButton"

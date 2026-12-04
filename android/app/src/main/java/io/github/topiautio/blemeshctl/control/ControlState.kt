@@ -4,6 +4,7 @@ import io.github.topiautio.blemeshctl.library.LightGroup
 import io.github.topiautio.blemeshctl.library.LightNames
 import io.github.topiautio.blemeshctl.library.Scene
 import io.github.topiautio.blemeshctl.protocol.AdvertisementInfo
+import io.github.topiautio.blemeshctl.protocol.LightStatus
 import java.util.Locale
 
 /** Where a command goes: one light, or every light of a group. */
@@ -57,6 +58,9 @@ data class SentState(
     val atMillis: Long,
 )
 
+/** What a light last reported when asked; [status] is null when it did not answer. Kept for this session only. */
+data class ReportedState(val status: LightStatus?, val atMillis: Long)
+
 /** A light the app knows: named, a group member, remembered, or seen this session. */
 data class KnownLight(val address: String, val alias: String?, val info: AdvertisementInfo?) {
     val name: String
@@ -98,7 +102,11 @@ data class ControlState(
     val work: RunningWork?,
     val status: StatusMessage?,
     val sent: Map<String, SentState>,
+    /** The latest status each light reported, keyed by upper-case address. */
+    val reported: Map<String, ReportedState> = emptyMap(),
 ) {
+    fun reported(address: String): ReportedState? = reported[address.uppercase(Locale.ROOT)]
+
     fun light(address: String): KnownLight? {
         val normalized = address.uppercase(Locale.ROOT)
         return lights.firstOrNull { it.address == normalized }

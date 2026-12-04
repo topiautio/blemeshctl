@@ -6,11 +6,13 @@ import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothGattCharacteristic
 import android.content.Context
 import io.github.topiautio.blemeshctl.protocol.AdvertisementInfo
+import io.github.topiautio.blemeshctl.protocol.LightStatus
 import io.github.topiautio.blemeshctl.protocol.TelinkProtocol
 import io.github.topiautio.blemeshctl.protocol.TelinkProtocolException
 import java.util.Locale
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -20,6 +22,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** Raised when discovery or a GATT command cannot be completed. */
 open class BleMeshException(message: String, cause: Throwable? = null) : Exception(message, cause)
@@ -34,6 +37,14 @@ data class MeshCredentials(val meshName: String, val password: String)
 
 data class ConnectionReceipt(
     val info: AdvertisementInfo,
+    val reusedConnection: Boolean,
+    val connectedDirectlyFromCache: Boolean,
+)
+
+/** What a light reported when asked for its status; [status] is null when it did not answer in time. */
+data class StatusReading(
+    val info: AdvertisementInfo,
+    val status: LightStatus?,
     val reusedConnection: Boolean,
     val connectedDirectlyFromCache: Boolean,
 )
@@ -71,7 +82,14 @@ class BleMeshClient(
         val sessionKey: ByteArray,
         val connection: GattConnection,
         val commandCharacteristic: BluetoothGattCharacteristic,
-    )
+    ) {
+        /** Whether this connection already asked the light to send status reports. */
+        var reportsEnabled = false
+
+        /** The status query waiting for a reply, completed from a binder thread. */
+        @Volatile
+        var pendingStatus: CompletableDeferred<LightStatus>? = null
+    }
 
     /** The address of the open authenticated connection, or null when there is none. */
     val connectedAddress: String?
@@ -130,6 +148,65 @@ class BleMeshClient(
         }
         scheduleIdleClose(keepAliveMillis)
         CommandReceipt(active.info, reusedConnection, active.connectedDirectlyFromCache)
+    }
+
+    /**
+     * Ask the light for its status and wait up to [timeoutMillis] for the reply.
+     *
+     * The query sends nothing that changes the light. A missing reply is returned as a null
+     * status, so callers show the state as unknown instead of guessing.
+     */
+    suspend fun readStatus(
+        address: String,
+        cachedInfo: AdvertisementInfo?,
+        credentials: MeshCredentials,
+        timeoutMillis: Long = 5_000,
+    ): StatusReading = mutex.withLock {
+        val (active, reusedConnection) = acquireSession(address, cachedInfo, credentials)
+        val pending = CompletableDeferred<LightStatus>()
+        val status = try {
+            if (!active.reportsEnabled) enableReports(active)
+            active.pendingStatus = pending
+            val frame = TelinkProtocol.buildCommandFrame(
+                TelinkProtocol.randomSequence(),
+                active.info.meshAddress,
+                TelinkProtocol.COMMAND_STATUS_QUERY,
+                TelinkProtocol.statusQueryParameters(),
+            )
+            active.connection.write(
+                active.commandCharacteristic,
+                TelinkProtocol.encryptCommandFrame(active.sessionKey, active.info.commandMacPrefix, frame),
+            )
+            withTimeoutOrNull(timeoutMillis) { pending.await() }
+        } catch (exception: CancellationException) {
+            closeSession()
+            throw exception
+        } catch (exception: Exception) {
+            closeSession()
+            throw BleMeshException("Reading the light status failed: ${exception.message}", exception)
+        } finally {
+            if (active.pendingStatus === pending) active.pendingStatus = null
+        }
+        scheduleIdleClose()
+        StatusReading(active.info, status, reusedConnection, active.connectedDirectlyFromCache)
+    }
+
+    /** Listen for status reports locally, then ask the light to send them. */
+    private suspend fun enableReports(active: Session) {
+        val notify = active.connection.characteristic(
+            UUID.fromString(TelinkProtocol.SERVICE_UUID),
+            UUID.fromString(TelinkProtocol.NOTIFY_UUID),
+        )
+        val notifyUuid = notify.uuid
+        active.connection.listenLocally(notify) { uuid, value ->
+            if (uuid != notifyUuid) return@listenLocally
+            val decrypted = runCatching {
+                TelinkProtocol.decryptNotification(active.sessionKey, active.info.commandMacPrefix, value)
+            }.getOrNull() ?: return@listenLocally
+            TelinkProtocol.parseStatusReport(decrypted, active.info.meshAddress)?.let { active.pendingStatus?.complete(it) }
+        }
+        active.connection.write(notify, byteArrayOf(1))
+        active.reportsEnabled = true
     }
 
     suspend fun disconnect() {

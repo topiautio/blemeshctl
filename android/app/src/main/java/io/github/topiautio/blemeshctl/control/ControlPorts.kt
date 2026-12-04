@@ -3,6 +3,7 @@ package io.github.topiautio.blemeshctl.control
 import io.github.topiautio.blemeshctl.ble.CommandReceipt
 import io.github.topiautio.blemeshctl.ble.ConnectionReceipt
 import io.github.topiautio.blemeshctl.ble.MeshCredentials
+import io.github.topiautio.blemeshctl.ble.StatusReading
 import io.github.topiautio.blemeshctl.protocol.AdvertisementInfo
 import io.github.topiautio.blemeshctl.timer.TimerSpec
 
@@ -24,6 +25,9 @@ interface LightLink {
         opcode: Int,
         parameters: ByteArray,
     ): CommandReceipt
+
+    /** Ask the light what it is showing; a null status means it did not answer. */
+    suspend fun readStatus(address: String, cachedInfo: AdvertisementInfo?, credentials: MeshCredentials): StatusReading
 
     suspend fun disconnect()
 

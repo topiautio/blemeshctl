@@ -11,7 +11,7 @@ from typing import Any, Callable
 from unittest.mock import AsyncMock, patch
 
 from blemeshctl import config
-from blemeshctl.client import DiscoveredLight
+from blemeshctl.client import BleMeshError, CapturedNotification, DiscoveredLight, StatusCapture
 from blemeshctl.cli import _format_light, build_parser, main, run
 from blemeshctl.config import ConfigError
 from blemeshctl.daemon import DaemonError, socket_path_for_address
@@ -20,6 +20,7 @@ from blemeshctl.protocol import (
     COMMAND_RGB,
     AdvertisementInfo,
     off_parameters,
+    parse_status_report,
     on_parameters,
     rgb_parameters,
 )
@@ -741,3 +742,101 @@ class SceneCommandTests(CliTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+
+ONLINE = bytes.fromhex("0a0b0c67006700dc110267f36440db0064400000")
+REPLY = bytes.fromhex("0a0b0c67006700db1102640001ff000000000000")
+
+
+class StateCommandTests(CliTestCase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.info = AdvertisementInfo(DESK, "BleMesh", 0x0211, 0x0004, 1, 0x0067, -50)
+        self.capture = AsyncMock()
+        patcher = patch("blemeshctl.cli.capture_status", new=self.capture)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def returns(self, status, notifications=()) -> None:
+        self.capture.return_value = StatusCapture(self.info, status, list(notifications))
+
+    def no_daemon(self) -> FakeDaemons:
+        daemons = FakeDaemons()
+        daemons.request = AsyncMock(side_effect=DaemonError("no daemon"))
+        return daemons
+
+    def test_state_and_probe_require_an_explicit_light(self) -> None:
+        for command in ("state", "probe-state"):
+            with self.subTest(command=command), redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                build_parser().parse_args([command])
+
+    def test_state_prints_the_reported_colour(self) -> None:
+        self.returns(parse_status_report(REPLY, 0x0067))
+        result, stdout, _ = self.run_cli(["state", "--address", DESK], self.no_daemon())
+
+        self.assertEqual(result, 0)
+        self.assertEqual(stdout, f"{DESK} (mesh 0x0067): on, brightness 100, rgb #0001ff, white 0\n")
+        self.assertEqual(self.capture.await_args.args, (DESK,))
+        self.assertTrue(self.capture.await_args.kwargs["query"])
+        self.assertTrue(self.capture.await_args.kwargs["stop_at_status"])
+
+    def test_state_prints_off(self) -> None:
+        self.returns(parse_status_report(REPLY[:10] + bytes(10), 0x0067))
+        _, stdout, _ = self.run_cli(["state", "--address", DESK], self.no_daemon())
+        self.assertEqual(stdout, f"{DESK} (mesh 0x0067): off\n")
+
+    def test_missing_reply_is_unknown_not_a_guess(self) -> None:
+        self.returns(None)
+        result, stdout, stderr = self.run_cli(["state", "--address", DESK, "--seconds", "2"], self.no_daemon())
+
+        self.assertEqual(result, 1)
+        self.assertEqual(stdout, f"{DESK} (mesh 0x0067): unknown\n")
+        self.assertIn("No status reply arrived within 2s.", stderr)
+
+    def test_probe_prints_raw_and_decrypted_bytes(self) -> None:
+        self.returns(
+            None,
+            [
+                CapturedNotification(0.125, bytes.fromhex("0a0b0c67006700fec4"), bytes.fromhex("0a0b0c67006700db11")),
+                CapturedNotification(0.5, b"\x01\x02", None, "too short"),
+            ],
+        )
+        result, stdout, _ = self.run_cli(["probe-state", "--address", DESK, "--seconds", "3"], self.no_daemon())
+
+        self.assertEqual(result, 0)
+        self.assertEqual(self.capture.await_args.kwargs["listen_seconds"], 3.0)
+        self.assertFalse(self.capture.await_args.kwargs["stop_at_status"])
+        self.assertIn("after one 0xDA status query", stdout)
+        self.assertIn("raw=0a0b0c67006700fec4  decrypted=0a0b0c67006700db11  (status report)", stdout)
+        self.assertIn("raw=0102  undecryptable (too short)", stdout)
+
+    def test_probe_without_replies_exits_one(self) -> None:
+        self.returns(None)
+        result, stdout, _ = self.run_cli(["probe-state", "--address", DESK, "--no-query"], self.no_daemon())
+
+        self.assertEqual(result, 1)
+        self.assertFalse(self.capture.await_args.kwargs["query"])
+        self.assertIn("No notifications were received.", stdout)
+
+    def test_refuses_while_a_daemon_holds_the_light(self) -> None:
+        daemons = FakeDaemons()
+        daemons.request = AsyncMock(return_value={"connected": True})
+        with self.assertRaisesRegex(BleMeshError, "daemon stop --address"):
+            self.run_cli(["state", "--address", DESK], daemons)
+        self.capture.assert_not_awaited()
+        self.assertFalse(daemons.request.await_args.kwargs["start_if_needed"])
+
+    def test_refuses_a_group(self) -> None:
+        self.run_cli(["alias", "add", "desk", DESK])
+        self.run_cli(["alias", "add", "shelf", SHELF])
+        self.run_cli(["group", "add", "room", "desk", "shelf"])
+        with self.assertRaisesRegex(BleMeshError, "state reads one light"):
+            self.run_cli(["state", "--light", "room"], self.no_daemon())
+        self.capture.assert_not_awaited()
+
+    def test_alias_resolves_to_its_address(self) -> None:
+        self.run_cli(["alias", "add", "desk", DESK])
+        self.returns(parse_status_report(REPLY, 0x0067))
+        self.run_cli(["state", "--light", "desk"], self.no_daemon())
+        self.assertEqual(self.capture.await_args.args, (DESK,))

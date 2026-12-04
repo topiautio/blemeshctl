@@ -18,6 +18,12 @@ COMMAND_RGB = 0xF1
 # White light uses the same light-attribute opcode as RGB; only the payload differs.
 COMMAND_WHITE = COMMAND_RGB
 
+# Status read-back opcodes, from telinkpp and python-dimond, confirmed on a
+# Briloner-compatible light; see docs/state-readback.md.
+COMMAND_STATUS_QUERY = 0xDA
+COMMAND_STATUS_REPORT = 0xDB
+COMMAND_ONLINE_STATUS_REPORT = 0xDC
+
 WHITE_WARMEST_KELVIN = 2700
 WHITE_NEUTRAL_KELVIN = 4600
 WHITE_COOLEST_KELVIN = 6500
@@ -37,6 +43,28 @@ def parse_rgb(value: str) -> tuple[int, int, int]:
         return int(value[0:2], 16), int(value[2:4], 16), int(value[4:6], 16)
     except ValueError as exc:
         raise TelinkProtocolError("RGB colour must contain only hexadecimal digits") from exc
+
+
+@dataclass(frozen=True)
+class LightStatus:
+    """Fields of a decrypted ``0xDB`` status reply.
+
+    Only fields that followed known commands on a real light are named:
+    brightness (byte 10, zero while off), red/green/blue (bytes 11-13), and
+    white (byte 15, which followed the cold white channel). The warm white
+    channel is not reported.
+    """
+
+    source: int
+    brightness: int
+    red: int
+    green: int
+    blue: int
+    white: int
+
+    @property
+    def is_on(self) -> bool:
+        return self.brightness > 0
 
 
 @dataclass(frozen=True)
@@ -216,6 +244,71 @@ def encrypt_command_frame(session_key: bytes, address: str, frame: bytearray) ->
             counter[0] = (counter[0] + 1) & 0xFF
         encrypted[5 + index] ^= stream[index % 16]
     return bytes(encrypted)
+
+
+def decrypt_notification(session_key: bytes, address: str, packet: bytes) -> bytes:
+    """Decrypt a notification from the status characteristic.
+
+    Telink encrypts notifications with one keystream block whose counter is
+    ``0x00``, the first three little-endian MAC bytes, then packet bytes 0-4
+    (sequence and source fields). Bytes 7 onward are XORed with it; bytes 0-6
+    stay in clear text. This matches telinkpp and python-dimond.
+    """
+
+    if len(session_key) != 16:
+        raise TelinkProtocolError("session key must be 16 bytes")
+    if not 7 < len(packet) <= 20:
+        raise TelinkProtocolError("Telink notifications must be 8 to 20 bytes")
+    counter = bytearray(16)
+    counter[1:4] = mac_to_telink_bytes(address)[:3]
+    counter[4:9] = packet[0:5]
+    stream = telink_aes_block(session_key, bytes(counter))
+    decrypted = bytearray(packet)
+    for index in range(7, len(packet)):
+        decrypted[index] ^= stream[index - 7]
+    return bytes(decrypted)
+
+
+def describe_notification(packet: bytes) -> str:
+    """Name the opcode of a decrypted notification without interpreting fields."""
+
+    if len(packet) < 8:
+        return "short packet"
+    names = {
+        COMMAND_STATUS_REPORT: "status report",
+        COMMAND_ONLINE_STATUS_REPORT: "online status report",
+    }
+    return names.get(packet[7], f"opcode 0x{packet[7]:02x}")
+
+
+def parse_status_report(packet: bytes, mesh_address: int | None = None) -> LightStatus | None:
+    """Return the status in a decrypted ``0xDB`` reply, or ``None`` for any other packet.
+
+    A reply from a different mesh address than ``mesh_address`` is ignored.
+    The Telink vendor bytes must match, which also catches a wrong session key.
+    """
+
+    if len(packet) < 16 or packet[7] != COMMAND_STATUS_REPORT:
+        return None
+    if int.from_bytes(packet[8:10], "little") != TELINK_COMPANY_ID:
+        return None
+    source = int.from_bytes(packet[3:5], "little")
+    if mesh_address is not None and source != mesh_address:
+        return None
+    return LightStatus(
+        source=source,
+        brightness=packet[10],
+        red=packet[11],
+        green=packet[12],
+        blue=packet[13],
+        white=packet[15],
+    )
+
+
+def status_query_parameters() -> bytes:
+    """Return the ``0xDA`` status-query payload used by telinkpp."""
+
+    return b"\x10"
 
 
 def on_parameters() -> bytes:

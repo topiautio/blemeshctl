@@ -6,9 +6,11 @@ import io.github.topiautio.blemeshctl.ble.CommandReceipt
 import io.github.topiautio.blemeshctl.ble.ConnectionReceipt
 import io.github.topiautio.blemeshctl.ble.InitialConnectionException
 import io.github.topiautio.blemeshctl.ble.MeshCredentials
+import io.github.topiautio.blemeshctl.ble.StatusReading
 import io.github.topiautio.blemeshctl.library.InMemoryLibraryStorage
 import io.github.topiautio.blemeshctl.library.LightLibrary
 import io.github.topiautio.blemeshctl.protocol.AdvertisementInfo
+import io.github.topiautio.blemeshctl.protocol.LightStatus
 import io.github.topiautio.blemeshctl.protocol.TelinkProtocol
 import io.github.topiautio.blemeshctl.script.BleMeshScript
 import io.github.topiautio.blemeshctl.timer.FakeTextSource
@@ -83,6 +85,16 @@ private class FakeLink(private val name: String, private val bench: Bench) : Lig
         }
         bench.events += "$name send ${short(address)} ${describe(opcode, parameters)}"
         return CommandReceipt(info(address), reused, cachedInfo != null)
+    }
+
+    override suspend fun readStatus(
+        address: String,
+        cachedInfo: AdvertisementInfo?,
+        credentials: MeshCredentials,
+    ): StatusReading {
+        val reused = open(address, credentials)
+        bench.events += "$name read ${short(address)}"
+        return StatusReading(info(address), bench.reports[address], reused, cachedInfo != null)
     }
 
     private fun open(address: String, credentials: MeshCredentials): Boolean {
@@ -163,6 +175,9 @@ private class Bench {
     val credentials = mutableListOf<MeshCredentials>()
     val connectFailures = mutableMapOf<String, Exception>()
     val sendFailures = mutableMapOf<String, Exception>()
+
+    /** What each light answers a status query with; a missing entry means no answer. */
+    val reports = mutableMapOf<String, LightStatus>()
 
     /** While set, every write waits for it. */
     var gate: CompletableDeferred<Unit>? = null
@@ -514,5 +529,50 @@ class LightControllerTests {
         assertTrue(seen.first().busy)
         assertFalse(seen.last().busy)
         assertEquals(SentOutcome.ACKNOWLEDGED, seen.last().sent(ControlTarget.Light(A))?.outcome)
+    }
+
+    @Test
+    fun readingStatusKeepsWhatTheLightReported() = runTest {
+        val bench = Bench()
+        val reply = LightStatus(1, 70, 0x12, 0x34, 0x56, 0)
+        bench.reports[A] = reply
+        val controller = bench.controller(this)
+
+        controller.readStatus(ControlTarget.Light(A))
+        assertTrue(controller.state.busy)
+        advanceUntilIdle()
+
+        assertEquals(listOf("main open A", "main read A"), bench.events)
+        assertEquals(ReportedState(reply, NOW), controller.state.reported(A))
+        assertNull(controller.state.sent(ControlTarget.Light(A)))
+        assertEquals(A, controller.state.lastUsed)
+        assertFalse(controller.state.busy)
+    }
+
+    @Test
+    fun aLightThatDoesNotAnswerIsUnknownAndACommandClearsTheReport() = runTest {
+        val bench = Bench()
+        val controller = bench.controller(this)
+
+        controller.readStatus(ControlTarget.Light(A))
+        advanceUntilIdle()
+        assertEquals(ReportedState(null, NOW), controller.state.reported(A))
+
+        controller.send(ControlTarget.Light(A), QuickCommand.Off)
+        advanceUntilIdle()
+        assertNull(controller.state.reported(A))
+    }
+
+    @Test
+    fun aTimerLockedLightIsNotRead() = runTest {
+        val bench = Bench()
+        bench.timers.locked = setOf(A)
+        val controller = bench.controller(this)
+
+        controller.readStatus(ControlTarget.Light(A))
+        advanceUntilIdle()
+
+        assertEquals(emptyList<String>(), bench.events)
+        assertNull(controller.state.reported(A))
     }
 }

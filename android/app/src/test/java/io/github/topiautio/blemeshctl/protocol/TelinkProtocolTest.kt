@@ -204,3 +204,95 @@ class CommandTests {
         }
     }
 }
+
+// Same vector as NotificationTests in tests/test_protocol.py: produced by python-dimond's
+// decrypt_packet for this key, MAC, and packet. A cross-implementation vector, not a capture.
+class NotificationTests {
+    private val sessionKey = hex("749c11ec6ea3d3a0cd7824290eb3bff0")
+    private val encrypted = hex("0a0b0c67006700fec40c58cdb092cd6d7ee81b2b")
+    private val decrypted = "0a0b0c67006700db110264ff8000000000000000"
+
+    @Test
+    fun decryptMatchesPythonDimondReference() {
+        assertEquals(decrypted, TelinkProtocol.decryptNotification(sessionKey, ADDRESS, encrypted).toHex())
+        assertEquals(
+            decrypted,
+            TelinkProtocol.decryptNotification(sessionKey, TelinkProtocol.commandMacPrefix(ADDRESS), encrypted).toHex(),
+        )
+    }
+
+    @Test
+    fun shortPacketsDecryptAndInvalidOnesAreRefused() {
+        assertEquals(
+            decrypted.substring(0, 24),
+            TelinkProtocol.decryptNotification(sessionKey, ADDRESS, encrypted.copyOf(12)).toHex(),
+        )
+        for (size in listOf(7, 21)) {
+            assertThrows(TelinkProtocolException::class.java) {
+                TelinkProtocol.decryptNotification(sessionKey, ADDRESS, ByteArray(size))
+            }
+        }
+        assertThrows(TelinkProtocolException::class.java) {
+            TelinkProtocol.decryptNotification(ByteArray(15), ADDRESS, ByteArray(20))
+        }
+    }
+}
+
+// Real captures from the tested light, the same as DEVICE_CAPTURES in tests/test_protocol.py:
+// session key, notification as received, and decrypted form.
+private val DEVICE_CAPTURES = mapOf(
+    "color 123456 brightness 70" to Triple(
+        "f5851d0efc5f9ace80523c0451ea7ea0",
+        "4ae33567004008bb87cc7cb9e04334dc9ebb3120",
+        "4ae33567004008db110246123456000000000000",
+    ),
+    "off" to Triple(
+        "e5683a0a6c28e34cbca019f47bd0f6a6",
+        "d0e44367004bd3bf96e4b026a2a2e47d3880ed88",
+        "d0e44367004bd3db110200000000000000000000",
+    ),
+    "white 6500 K brightness 50" to Triple(
+        "932ca65500eb539be454218939aff800",
+        "d01d0d6700d7b10a0d7c9962ac796bf4810b5156",
+        "d01d0d6700d7b1db11023200000000ff00000000",
+    ),
+    "online report while off" to Triple(
+        "e5683a0a6c28e34cbca019f47bd0f6a6",
+        "295641000028b1d6f415709a2c5d2d76ff120c66",
+        "295641000028b1dc110267f61e41db0064400000",
+    ),
+)
+
+class DeviceCaptureTests {
+    @Test
+    fun deviceCapturesDecrypt() {
+        for ((name, capture) in DEVICE_CAPTURES) {
+            val (key, received, decrypted) = capture
+            assertEquals(name, decrypted, TelinkProtocol.decryptNotification(hex(key), ADDRESS, hex(received)).toHex())
+        }
+    }
+
+    @Test
+    fun statusRepliesParseToTheCommandedState() {
+        val expected = mapOf(
+            "color 123456 brightness 70" to LightStatus(0x67, 70, 0x12, 0x34, 0x56, 0),
+            "off" to LightStatus(0x67, 0, 0, 0, 0, 0),
+            "white 6500 K brightness 50" to LightStatus(0x67, 50, 0, 0, 0, 255),
+        )
+        for ((name, status) in expected) {
+            assertEquals(name, status, TelinkProtocol.parseStatusReport(hex(DEVICE_CAPTURES.getValue(name).third), 0x67))
+        }
+        assertTrue(expected.getValue("color 123456 brightness 70").isOn)
+        assertEquals(0x123456, expected.getValue("color 123456 brightness 70").rgb)
+        assertEquals(false, expected.getValue("off").isOn)
+    }
+
+    @Test
+    fun otherPacketsAreNotStatusReplies() {
+        val reply = hex(DEVICE_CAPTURES.getValue("off").third)
+        assertNull(TelinkProtocol.parseStatusReport(hex(DEVICE_CAPTURES.getValue("online report while off").third)))
+        assertNull(TelinkProtocol.parseStatusReport(reply, 0x68))
+        assertNull(TelinkProtocol.parseStatusReport(reply.copyOf().also { it[8] = -1; it[9] = -1 }))
+        assertNull(TelinkProtocol.parseStatusReport(reply.copyOf(15)))
+    }
+}

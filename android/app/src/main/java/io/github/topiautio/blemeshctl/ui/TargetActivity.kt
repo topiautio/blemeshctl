@@ -46,6 +46,8 @@ class TargetActivity : BaseActivity() {
     private lateinit var offButton: Button
     private lateinit var sentSwatch: View
     private lateinit var sentText: TextView
+    private lateinit var reportedText: TextView
+    private lateinit var readStateButton: Button
     private lateinit var lockText: TextView
     private lateinit var modeGroup: RadioGroup
     private lateinit var colourPanel: View
@@ -138,6 +140,11 @@ class TargetActivity : BaseActivity() {
         val meta = texts.lightMeta(status, address, named = controller.alias(address) != null)
         metaText.text = toned(texts.linkStatus(status), meta, texts.tone(status))
         lockText.visibility = if (status == LinkStatus.TIMER) View.VISIBLE else View.GONE
+        val reported = texts.reported(state.reported(address))
+        reportedText.text = reported
+        reportedText.visibility = if (reported != null) View.VISIBLE else View.GONE
+        readStateButton.visibility = View.VISIBLE
+        readStateButton.isEnabled = !state.busy && status != LinkStatus.TIMER
         detailsText.text = state.light(address)?.info?.details() ?: getString(R.string.light_details_pending, address)
     }
 
@@ -148,6 +155,9 @@ class TargetActivity : BaseActivity() {
         val summary = texts.groupLink(link)
         metaText.text = toned(summary, texts.groupMeta(group.members.size, link), texts.tone(link))
         lockText.visibility = if (link.timer) View.VISIBLE else View.GONE
+        // Status is read one light at a time.
+        reportedText.visibility = View.GONE
+        readStateButton.visibility = View.GONE
         detailsText.text = getString(R.string.group_members_line, group.members.joinToString { controller.displayName(it) })
     }
 
@@ -201,6 +211,8 @@ class TargetActivity : BaseActivity() {
         offButton = findViewById(R.id.offButton)
         sentSwatch = findViewById(R.id.sentSwatch)
         sentText = findViewById(R.id.sentText)
+        reportedText = findViewById(R.id.reportedText)
+        readStateButton = findViewById(R.id.readStateButton)
         lockText = findViewById(R.id.lockText)
         modeGroup = findViewById(R.id.modeGroup)
         colourPanel = findViewById(R.id.colourPanel)
@@ -240,6 +252,7 @@ class TargetActivity : BaseActivity() {
     private fun configureListeners() {
         findViewById<View>(R.id.backButton).setOnClickListener { finish() }
         onButton.setOnClickListener { send(QuickCommand.On) }
+        readStateButton.setOnClickListener { (target as? ControlTarget.Light)?.let(controller::readStatus) }
         offButton.setOnClickListener { send(QuickCommand.Off) }
         modeGroup.setOnCheckedChangeListener { _, checkedId ->
             if (ignoreModeChange) return@setOnCheckedChangeListener
