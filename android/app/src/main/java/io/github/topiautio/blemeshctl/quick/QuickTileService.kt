@@ -4,6 +4,8 @@ import android.annotation.SuppressLint
 import android.app.PendingIntent
 import android.content.Intent
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
 import android.util.Log
@@ -12,6 +14,7 @@ import io.github.topiautio.blemeshctl.control.SharedPreferencesControlStore
 import io.github.topiautio.blemeshctl.library.LightLibrary
 import io.github.topiautio.blemeshctl.library.SharedPreferencesLibraryStorage
 import io.github.topiautio.blemeshctl.ui.SettingsActivity
+import java.lang.ref.WeakReference
 
 /**
  * The quick-settings tile: a tap reads the chosen light's state, sends the opposite, and reads
@@ -21,7 +24,13 @@ import io.github.topiautio.blemeshctl.ui.SettingsActivity
 class QuickTileService : TileService() {
     override fun onStartListening() {
         super.onStartListening()
+        listening = WeakReference(this)
         render()
+    }
+
+    override fun onStopListening() {
+        if (listening?.get() === this) listening = null
+        super.onStopListening()
     }
 
     override fun onClick() {
@@ -73,7 +82,16 @@ class QuickTileService : TileService() {
         }
     }
 
-    private companion object {
-        const val TAG = "QuickTileService"
+    companion object {
+        private const val TAG = "QuickTileService"
+
+        /** The tile while its panel is open; requestListeningState() does not redraw it then. */
+        @Volatile
+        private var listening: WeakReference<QuickTileService>? = null
+
+        /** Redraw the tile now if its panel is open; otherwise it is drawn when the panel opens. */
+        fun renderIfListening() {
+            Handler(Looper.getMainLooper()).post { listening?.get()?.render() }
+        }
     }
 }

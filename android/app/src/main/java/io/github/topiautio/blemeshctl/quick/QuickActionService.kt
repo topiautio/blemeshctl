@@ -235,6 +235,7 @@ class QuickActionService : Service() {
             runCatching {
                 TileService.requestListeningState(context, ComponentName(context, QuickTileService::class.java))
             }
+            QuickTileService.renderIfListening()
             QuickWidgetProvider.updateAll(context)
         }
 
