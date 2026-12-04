@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Launcher foreground: a bulb with a three-node mesh cut out of it, inside the 66dp safe zone. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#e5f4ec"
+        android:fillType="evenOdd"
+        android:pathData="M34,46A20,20 0 1,0 74,46A20,20 0 1,0 34,46ZM51.05,38.7L45.77,48.08A4,4 0 1,0 48.8,53.25L59.2,53.25A4,4 0 1,0 62.23,48.08L56.95,38.7A4,4 0 1,0 51.05,38.7ZM53.23,39.92L47.95,49.3A4,4 0 0,1 48.8,50.75L59.2,50.75A4,4 0 0,1 60.05,49.3L54.77,39.92A4,4 0 0,1 53.23,39.92Z" />
+    <path
+        android:fillColor="#e5f4ec"
+        android:pathData="M44,60H64L61,72H47Z" />
+    <path
+        android:fillColor="#e5f4ec"
+        android:pathData="M48.75,74H59.25A1.75,1.75 0 0,1 59.25,77.5H48.75A1.75,1.75 0 0,1 48.75,74ZM50.75,79H57.25A1.75,1.75 0 0,1 57.25,82.5H50.75A1.75,1.75 0 0,1 50.75,79Z" />
+</vector>
