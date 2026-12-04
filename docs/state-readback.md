@@ -50,7 +50,7 @@ ten parameter bytes. `source` is the replying light's mesh address.
 | --- | --- |
 | 10 | brightness 1-100; `0` while off (all colour bytes are then `0` too) |
 | 11-13 | red, green, blue |
-| 14 | warm white byte, as accepted; produced no visible light |
+| 14 | unknown; `ff` only after a payload with bytes 4 and 6 both `ff`, otherwise `0` |
 | 15 | white: followed the cold white channel |
 | 16-19 | unknown; always `0` so far |
 
@@ -111,17 +111,20 @@ Findings:
 - **The light ignores a `0xF1` command whose RGB and cold bytes are all zero**
   unless byte 6 is non-zero. `white --temperature 2700` is that payload, so it
   silently does nothing: the previous colour stays on.
-- **Byte 4 (warm) produces no light.** With byte 6 set, the light accepted
-  warm `ff` and reported it in reply byte 14, but stayed dark. Byte 6 does not
-  blank the output on its own, because green with byte 6 set still showed.
-  Either this strip has no warm LEDs, or they are driven by a command other
-  than `0xF1`.
+- **Byte 4 (warm) produces no light.** At 3500 K, warm `ff` with cold `6b`
+  showed a dim cool white; at 6500 K, warm `00` with cold `ff` showed the same
+  tint, only brighter. With byte 6 set, warm `ff` alone left the light dark.
+  Byte 6 does not blank the output on its own, because green with byte 6 set
+  still showed. Either this strip has no warm LEDs, or they are driven by a
+  command other than `0xF1`.
 - **Temperature only scales the one white channel.** Below 4600 K,
-  `white_channels` lowers the cold byte, which the eye sees as dimmer, not
-  warmer. Above 4600 K nothing visible changes.
+  `white_channels` lowered the cold byte, which looked dimmer, not warmer.
+  Between 4600 K and 6500 K only the warm byte changes, so nothing visible
+  should change; that range was not watched.
 - **RGB wins over white.** Green with cold `ff` showed plain green.
-- Reply byte 14 echoes the warm byte the light accepted. It stayed `0` in the
-  first run because no accepted payload set it.
+- Reply byte 14 was `ff` only after the payload with bytes 4 and 6 both `ff`.
+  It stayed `0` otherwise, including the 4600 K capture whose byte 4 was `ff`.
+  Its meaning is unknown.
 
 The captures above are test vectors in `tests/test_protocol.py` and the
 Android `TelinkProtocolTest.kt`.

@@ -15,7 +15,7 @@ data class Rgb(val red: Int, val green: Int, val blue: Int)
  *
  * Only fields that followed known commands on a real light are named: brightness (byte 10, zero
  * while off), red/green/blue (bytes 11-13), and white (byte 15, the light's one visible white
- * channel). Byte 14 echoes the warm white byte, which produced no light on the tested strip.
+ * channel). Byte 14 is not understood; see docs/state-readback.md.
  */
 data class LightStatus(
     val source: Int,
