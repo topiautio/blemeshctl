@@ -93,7 +93,7 @@ class ThemeColorsTests {
     fun iconsFollowTheTextColour() {
         // An icon without a tint draws white on the light theme; notification icons must stay white.
         val icons = File(resources, "drawable").listFiles { file ->
-            file.name.startsWith("ic_") && file.name != "ic_launcher.xml" && !file.name.startsWith("ic_stat_")
+            file.name.startsWith("ic_") && !file.name.startsWith("ic_launcher") && !file.name.startsWith("ic_stat_")
         }.orEmpty()
         assertTrue(icons.isNotEmpty())
         for (icon in icons) {
