@@ -8,8 +8,11 @@ from blemeshctl.protocol import (
     build_command_frame,
     build_pair_request,
     credentials,
+    decrypt_notification,
     derive_session_key,
+    describe_notification,
     encrypt_command_frame,
+    parse_status_report,
     java_aes_encrypt,
     parse_advertisement,
     rgb_parameters,
@@ -63,6 +66,102 @@ class LoginTests(unittest.TestCase):
             derive_session_key("BleMesh", "mesh123", local_random, response).hex(),
             "749c11ec6ea3d3a0cd7824290eb3bff0",
         )
+
+
+# Shared with android/app/src/test/.../TelinkProtocolTest.kt. The expected
+# value was produced by python-dimond's decrypt_packet, ported line by line, for
+# the same key, MAC, and encrypted packet. It is a cross-implementation vector,
+# not a device capture.
+NOTIFICATION_KEY = "749c11ec6ea3d3a0cd7824290eb3bff0"
+NOTIFICATION_MAC = "A4:C1:38:93:1B:72"
+NOTIFICATION_ENCRYPTED = "0a0b0c67006700fec40c58cdb092cd6d7ee81b2b"
+NOTIFICATION_DECRYPTED = "0a0b0c67006700db110264ff8000000000000000"
+
+
+# Real captures from the tested light (MAC above, mesh 0x0067), taken with
+# `probe-state` right after the command named in each key. Each entry is the
+# session key, the notification as received, and its decrypted form. Shared with
+# android/app/src/test/.../TelinkProtocolTest.kt.
+DEVICE_CAPTURES = {
+    "color 123456 brightness 70": (
+        "f5851d0efc5f9ace80523c0451ea7ea0",
+        "4ae33567004008bb87cc7cb9e04334dc9ebb3120",
+        "4ae33567004008db110246123456000000000000",
+    ),
+    "off": (
+        "e5683a0a6c28e34cbca019f47bd0f6a6",
+        "d0e44367004bd3bf96e4b026a2a2e47d3880ed88",
+        "d0e44367004bd3db110200000000000000000000",
+    ),
+    "white 6500 K brightness 50": (
+        "932ca65500eb539be454218939aff800",
+        "d01d0d6700d7b10a0d7c9962ac796bf4810b5156",
+        "d01d0d6700d7b1db11023200000000ff00000000",
+    ),
+    "online report while off": (
+        "e5683a0a6c28e34cbca019f47bd0f6a6",
+        "295641000028b1d6f415709a2c5d2d76ff120c66",
+        "295641000028b1dc110267f61e41db0064400000",
+    ),
+}
+
+
+class DeviceCaptureTests(unittest.TestCase):
+    def test_device_captures_decrypt(self) -> None:
+        for name, (key, received, decrypted) in DEVICE_CAPTURES.items():
+            with self.subTest(name=name):
+                self.assertEqual(
+                    decrypt_notification(bytes.fromhex(key), NOTIFICATION_MAC, bytes.fromhex(received)).hex(),
+                    decrypted,
+                )
+
+    def test_status_replies_parse_to_the_commanded_state(self) -> None:
+        expected = {
+            "color 123456 brightness 70": (True, 70, 0x12, 0x34, 0x56, 0),
+            "off": (False, 0, 0, 0, 0, 0),
+            "white 6500 K brightness 50": (True, 50, 0, 0, 0, 255),
+        }
+        for name, fields in expected.items():
+            with self.subTest(name=name):
+                status = parse_status_report(bytes.fromhex(DEVICE_CAPTURES[name][2]), 0x0067)
+                self.assertIsNotNone(status)
+                self.assertEqual(
+                    (status.is_on, status.brightness, status.red, status.green, status.blue, status.white), fields
+                )
+                self.assertEqual(status.source, 0x0067)
+
+    def test_other_packets_are_not_status_replies(self) -> None:
+        reply = bytes.fromhex(DEVICE_CAPTURES["off"][2])
+        self.assertIsNone(parse_status_report(bytes.fromhex(DEVICE_CAPTURES["online report while off"][2])))
+        self.assertIsNone(parse_status_report(reply, 0x0068))
+        self.assertIsNone(parse_status_report(reply[:8] + b"\xff\xff" + reply[10:]))
+        self.assertIsNone(parse_status_report(reply[:15]))
+
+
+class NotificationTests(unittest.TestCase):
+    def test_decrypt_matches_python_dimond_reference(self) -> None:
+        decrypted = decrypt_notification(
+            bytes.fromhex(NOTIFICATION_KEY), NOTIFICATION_MAC, bytes.fromhex(NOTIFICATION_ENCRYPTED)
+        )
+        self.assertEqual(decrypted.hex(), NOTIFICATION_DECRYPTED)
+
+    def test_header_bytes_stay_clear_and_short_packets_decrypt(self) -> None:
+        encrypted = bytes.fromhex(NOTIFICATION_ENCRYPTED)
+        decrypted = decrypt_notification(bytes.fromhex(NOTIFICATION_KEY), NOTIFICATION_MAC, encrypted[:12])
+        self.assertEqual(decrypted, bytes.fromhex(NOTIFICATION_DECRYPTED)[:12])
+
+    def test_invalid_notifications_are_refused(self) -> None:
+        key = bytes.fromhex(NOTIFICATION_KEY)
+        for packet in (b"\0" * 7, b"\0" * 21):
+            with self.subTest(length=len(packet)), self.assertRaises(TelinkProtocolError):
+                decrypt_notification(key, NOTIFICATION_MAC, packet)
+        with self.assertRaises(TelinkProtocolError):
+            decrypt_notification(b"\0" * 15, NOTIFICATION_MAC, b"\0" * 20)
+
+    def test_describe_names_status_opcodes_only(self) -> None:
+        self.assertEqual(describe_notification(bytes.fromhex(NOTIFICATION_DECRYPTED)), "status report")
+        self.assertEqual(describe_notification(bytes(7) + b"\xdc"), "online status report")
+        self.assertEqual(describe_notification(bytes(7) + b"\xe9"), "opcode 0xe9")
 
 
 class CommandTests(unittest.TestCase):

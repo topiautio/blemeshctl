@@ -3,17 +3,27 @@ package io.github.topiautio.blemeshctl.ui
 import io.github.topiautio.blemeshctl.R
 import io.github.topiautio.blemeshctl.control.GroupLink
 import io.github.topiautio.blemeshctl.control.LinkStatus
+import io.github.topiautio.blemeshctl.control.ReportedState
 import io.github.topiautio.blemeshctl.control.SentOutcome
 import io.github.topiautio.blemeshctl.control.SentState
 import io.github.topiautio.blemeshctl.timer.TextSource
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 
 /**
- * Finnish labels for connections and for what was last sent.
+ * Finnish labels for connections, for what was last sent, and for what a light reported.
  *
- * Lights never report their state, so no label says that a light is on, off or a colour:
- * they describe the connection the app holds and whether the light acknowledged a write.
+ * Only [reported] describes a light's state, and only as the light itself reported it when asked.
+ * The other labels describe the connection the app holds and whether the light acknowledged a write.
  */
-class ControlTexts(private val text: TextSource) {
+class ControlTexts(
+    private val text: TextSource,
+    /** Formats a report's time; the time is shown because the light may have changed since. */
+    private val clockTime: (Long) -> String = { millis ->
+        DateTimeFormatter.ofPattern("H.mm").format(Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()))
+    },
+) {
     fun linkStatus(status: LinkStatus): String = text.get(
         when (status) {
             LinkStatus.TIMER -> R.string.link_timer
@@ -74,6 +84,24 @@ class ControlTexts(private val text: TextSource) {
             SentOutcome.STOPPED -> text.get(R.string.sent_stopped)
         }
         return text.get(R.string.sent_line, sent.label, outcome)
+    }
+
+    /**
+     * What the light reported when last asked, with the time it was asked, or null when it has
+     * not been asked since the app last sent it a command.
+     */
+    fun reported(reported: ReportedState?): String? {
+        if (reported == null) return null
+        val time = clockTime(reported.atMillis)
+        val status = reported.status ?: return text.get(R.string.reported_unknown, time)
+        if (!status.isOn) return text.get(R.string.reported_off, time)
+        val hex = status.rgb.toString(16).padStart(6, '0')
+        val light = when {
+            status.white > 0 && status.rgb == 0 -> text.get(R.string.reported_white)
+            status.white > 0 -> text.get(R.string.reported_colour_and_white, hex)
+            else -> text.get(R.string.reported_colour, hex)
+        }
+        return text.get(R.string.reported_on, time, status.brightness, light)
     }
 
     enum class Tone { GOOD, WARNING, NEUTRAL }

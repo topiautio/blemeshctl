@@ -150,6 +150,37 @@ blemeshctl daemon stop --address A4:C1:38:93:1B:72
 `--keepalive-seconds` sets the idle time, up to one hour. Use
 `--keepalive-seconds 0` to close the connection right after the command.
 
+### Reading a light's state
+
+`state` asks one light for its status and prints what it reports:
+
+```bash
+blemeshctl state --address A4:C1:38:93:1B:72
+```
+
+```text
+A4:C1:38:93:1B:72 (mesh 0x0067): on, brightness 70, rgb #123456, white 0
+```
+
+It prints `off` for a light that is off, and `unknown` (exit status 1) when no
+reply arrives within `--seconds` (5 by default). It never guesses from what was
+sent. `white` is the cold white level; the warm white channel is not reported.
+`probe-state` is the diagnostic behind it: it prints every status notification
+as raw and decrypted hex, and `--no-query` only listens.
+
+Both commands send nothing that changes the light, and both need Linux. The
+light never answers a standard notification subscription, so these two
+commands talk to it over a raw Bluetooth LE socket instead of BlueZ's GATT
+client. A light held by a keepalive daemon is not advertising, so stop the
+daemon first:
+
+```bash
+blemeshctl daemon stop --address A4:C1:38:93:1B:72
+```
+
+See [docs/state-readback.md](docs/state-readback.md) for the protocol details
+and the captures they are based on.
+
 ### Waiting for an unavailable light
 
 By default, `on`, `off`, and `color` fail at once if the light is not
@@ -396,8 +427,8 @@ the app scans for 8 seconds once Bluetooth is on and the app has the Bluetooth
 permission, which a banner asks for while it is missing; the search icon scans
 again. Each card has **Päälle** and **Pois** buttons that send at once, and
 shows the connection and what this session sent last, with whether the write
-was acknowledged. The lights cannot report their state, so no screen claims
-that a light is on or shows a colour. The app remembers the last light used and
+was acknowledged. Neither says what the light is actually showing; for that,
+use **Lue tila** on a light's screen (below). The app remembers the last light used and
 connects to it ahead of time. That one connection moves to whichever light you
 send to next, and the card shows **Yhdistetään…** while it does.
 
@@ -407,6 +438,14 @@ command as the CLI's `white`), brightness, scenes, and actions. A colour is
 sent when you lift your finger from the wheel and the brightness when you
 release the slider. **Katkaise yhteys** in the ⋮ menu closes the app's
 connections without changing the lights.
+
+**Lue tila** on a light's screen asks the light for its status and shows what
+it reports, with the time it asked, for example *Valo ilmoitti klo 14.32:
+päällä · kirkkaus 70 · väri #123456*. If the light does not answer within 5
+seconds, the screen says its state is unknown. The report is cleared when the
+app next sends that light a command. Timers, the CLI, or another phone can
+also change the light, so treat the report as true only at the time shown.
+This uses the same status reply that `blemeshctl state` reads.
 
 Tap **Nimeä valo…** on a light's screen to give it a name such as `Olohuone`.
 Names start with a letter or digit and may contain A–Z, digits, spaces, `_` and
@@ -515,7 +554,8 @@ commands to the mesh address the light advertises.
 The command encryption is implemented in Python, and again in Kotlin for the
 Android app. Both are tested against the same known output vector from
 Telink's native library, and neither needs the vendor's APK or Android shared
-library at runtime.
+library at runtime. Status replies are decrypted and parsed by both, tested
+against the same captures from a real light.
 
 ## Safety notes
 
@@ -523,7 +563,7 @@ library at runtime.
   signal level, and pass `--address` whenever more than one light may be
   nearby. This matters most for endless script animations.
 - The advertised status byte is reported verbatim. Treat it as a diagnostic
-  hint, not a reliable readback of colour or power state.
+  hint, not a reliable readback of colour or power state; use `state` for that.
 - Provisioning and firmware-update workflows are untested and deliberately not
   implemented.
 

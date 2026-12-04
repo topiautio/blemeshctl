@@ -16,6 +16,9 @@ from .client import (
     BROADCAST_MESH_ADDRESS,
     DEFAULT_CONNECTION_SCAN_TIMEOUT,
     BleMeshError,
+    CapturedNotification,
+    StatusCapture,
+    capture_status,
     discover_lights,
 )
 from .config import ConfigError, ResolvedLight
@@ -30,6 +33,7 @@ from .protocol import (
     WHITE_NEUTRAL_KELVIN,
     WHITE_WARMEST_KELVIN,
     TelinkProtocolError,
+    describe_notification,
     off_parameters,
     on_parameters,
     parse_rgb,
@@ -233,6 +237,22 @@ def _add_scene_parser(subcommands: argparse._SubParsersAction) -> None:
     delete.add_argument("name")
 
 
+def _add_status_options(parser: argparse.ArgumentParser, *, default_seconds: float, seconds_help: str) -> None:
+    target = parser.add_mutually_exclusive_group(required=True)
+    target.add_argument("--address", help="Bluetooth MAC address of the light")
+    target.add_argument("--light", metavar="NAME", help="alias or MAC address of one light")
+    parser.add_argument("--mesh-name", default=DEFAULT_MESH_NAME, help=f"mesh name (default: {DEFAULT_MESH_NAME})")
+    parser.add_argument("--password", default=DEFAULT_PASSWORD, help="mesh password")
+    parser.add_argument(
+        "--scan-timeout",
+        type=float,
+        default=DEFAULT_CONNECTION_SCAN_TIMEOUT,
+        help="maximum advertising scan time in seconds",
+    )
+    parser.add_argument("--connect-timeout", type=float, default=20.0, help="connection timeout in seconds")
+    parser.add_argument("--seconds", type=float, default=default_seconds, help=seconds_help)
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="blemeshctl", description="Control legacy Telink BleMesh lights"
@@ -336,6 +356,34 @@ def build_parser() -> argparse.ArgumentParser:
     _add_scene_parser(subcommands)
     timers.add_timers_parser(subcommands)
 
+    state = subcommands.add_parser(
+        "state",
+        help="read a light's reported power, brightness, and colour",
+        description=(
+            "Connect to one light, ask for its status, and print what it reports. "
+            "Nothing that changes the light is sent. Prints 'unknown' if no reply arrives. "
+            "Needs Linux; stop any keepalive daemon for the light first."
+        ),
+    )
+    _add_status_options(state, default_seconds=5.0, seconds_help="how long to wait for the reply (default: 5)")
+
+    probe = subcommands.add_parser(
+        "probe-state",
+        help="diagnostic: print raw status notifications from one light",
+        description=(
+            "Connect to one light, enable Telink status notifications, optionally send one "
+            "0xDA status query, and print every notification as raw and decrypted hex. "
+            "Nothing that changes the light is sent. Stop any keepalive daemon for the light first."
+        ),
+    )
+    _add_status_options(probe, default_seconds=5.0, seconds_help="how long to listen (default: 5)")
+    probe.add_argument(
+        "--no-query",
+        dest="query",
+        action="store_false",
+        help="only enable notifications; do not send the 0xDA status query",
+    )
+
     daemon = subcommands.add_parser("daemon", help="inspect or stop a local keepalive connection")
     daemon.add_argument("action", choices=("status", "stop"), help="daemon action")
     daemon.add_argument("--address", help="Bluetooth MAC address for the retained connection")
@@ -352,6 +400,86 @@ def _format_light(light: object, aliases: Sequence[str] = ()) -> str:
     if aliases:
         line += f"  alias={','.join(aliases)}"
     return line
+
+
+def _format_notification(notification: CapturedNotification) -> str:
+    line = f"{notification.elapsed:7.3f}s  raw={notification.raw.hex()}"
+    if notification.decrypted is None:
+        return f"{line}  undecryptable ({notification.error})"
+    return f"{line}  decrypted={notification.decrypted.hex()}  ({describe_notification(notification.decrypted)})"
+
+
+def _format_status(capture: StatusCapture) -> str:
+    info = capture.info
+    prefix = f"{info.address} (mesh 0x{info.mesh_address:04x}):"
+    status = capture.status
+    if status is None:
+        return f"{prefix} unknown"
+    if not status.is_on:
+        return f"{prefix} off"
+    return (
+        f"{prefix} on, brightness {status.brightness}, "
+        f"rgb #{status.red:02x}{status.green:02x}{status.blue:02x}, white {status.white}"
+    )
+
+
+async def _capture_for(arguments: argparse.Namespace, *, query: bool, stop_at_status: bool) -> StatusCapture:
+    """Resolve one light, refuse if a daemon holds it, and capture its reports."""
+
+    if arguments.seconds <= 0:
+        raise BleMeshError("--seconds must be positive")
+    address = arguments.address
+    if arguments.light is not None:
+        registry = config.LightRegistry() if config.is_address(arguments.light) else config.load_lights()
+        light = config.resolve_light(registry, arguments.light)
+        if light.is_group:
+            raise BleMeshError(f"{arguments.command} reads one light; name a single alias or MAC address")
+        address = light.addresses[0]
+    try:
+        await request_daemon(
+            {"type": "status"}, start_if_needed=False, socket_path=socket_path_for_address(address)
+        )
+    except DaemonError:
+        pass
+    else:
+        raise BleMeshError(
+            f"a keepalive daemon holds the connection to {address}; "
+            f"run 'blemeshctl daemon stop --address {address}' first"
+        )
+    return await capture_status(
+        address,
+        mesh_name=arguments.mesh_name,
+        password=arguments.password,
+        scan_timeout=arguments.scan_timeout,
+        connect_timeout=arguments.connect_timeout,
+        listen_seconds=arguments.seconds,
+        query=query,
+        stop_at_status=stop_at_status,
+    )
+
+
+async def _run_state(arguments: argparse.Namespace) -> int:
+    capture = await _capture_for(arguments, query=True, stop_at_status=True)
+    print(_format_status(capture))
+    if capture.status is None:
+        print(f"No status reply arrived within {arguments.seconds:g}s.", file=sys.stderr)
+        return 1
+    return 0
+
+
+async def _run_probe_state(arguments: argparse.Namespace) -> int:
+    """Print every status notification over a direct, short-lived connection."""
+
+    capture = await _capture_for(arguments, query=arguments.query, stop_at_status=False)
+    info = capture.info
+    query_text = "after one 0xDA status query" if arguments.query else "without a status query"
+    print(f"Listened to {info.address} (mesh 0x{info.mesh_address:04x}) for {arguments.seconds:g}s {query_text}.")
+    if not capture.notifications:
+        print("No notifications were received.")
+        return 1
+    for notification in capture.notifications:
+        print(_format_notification(notification))
+    return 0
 
 
 def _aliases_by_address() -> dict[str, list[str]]:
@@ -1062,6 +1190,10 @@ async def run(arguments: argparse.Namespace) -> int:
         for light in lights:
             print(_format_light(light, aliases.get(light.info.address.upper(), ())))
         return 0
+    if arguments.command == "state":
+        return await _run_state(arguments)
+    if arguments.command == "probe-state":
+        return await _run_probe_state(arguments)
     if arguments.command == "alias":
         return _run_alias_command(arguments)
     if arguments.command == "group":

@@ -147,6 +147,13 @@
     <string name="sent_failed">ei kuittausta</string>
     <string name="sent_uncertain">lopputulos epävarma</string>
     <string name="sent_stopped">pysäytetty</string>
+    <string name="read_state_action">Lue tila</string>
+    <string name="reported_off">Valo ilmoitti klo %1$s: pois päältä</string>
+    <string name="reported_on">Valo ilmoitti klo %1$s: päällä · kirkkaus %2$d · %3$s</string>
+    <string name="reported_colour">väri #%1$s</string>
+    <string name="reported_white">valkoinen</string>
+    <string name="reported_colour_and_white">väri #%1$s ja valkoinen</string>
+    <string name="reported_unknown">Valon tila tuntematon: se ei vastannut tilakyselyyn klo %1$s.</string>
 
     <!-- Light and group screen. -->
     <string name="mode_colour">Väri</string>

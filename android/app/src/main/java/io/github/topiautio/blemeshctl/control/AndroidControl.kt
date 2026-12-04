@@ -15,6 +15,7 @@ import io.github.topiautio.blemeshctl.ble.BleMeshScanner
 import io.github.topiautio.blemeshctl.ble.CommandReceipt
 import io.github.topiautio.blemeshctl.ble.ConnectionReceipt
 import io.github.topiautio.blemeshctl.ble.MeshCredentials
+import io.github.topiautio.blemeshctl.ble.StatusReading
 import io.github.topiautio.blemeshctl.library.LightLibrary
 import io.github.topiautio.blemeshctl.library.SharedPreferencesLibraryStorage
 import io.github.topiautio.blemeshctl.protocol.AdvertisementInfo
@@ -48,6 +49,12 @@ class BleLink(private val client: BleMeshClient) : LightLink {
         opcode: Int,
         parameters: ByteArray,
     ): CommandReceipt = client.send(address, cachedInfo, credentials, opcode, parameters)
+
+    override suspend fun readStatus(
+        address: String,
+        cachedInfo: AdvertisementInfo?,
+        credentials: MeshCredentials,
+    ): StatusReading = client.readStatus(address, cachedInfo, credentials)
 
     override suspend fun disconnect() = client.disconnect()
 

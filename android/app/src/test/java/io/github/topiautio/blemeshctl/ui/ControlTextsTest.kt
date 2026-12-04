@@ -3,15 +3,18 @@ package io.github.topiautio.blemeshctl.ui
 import io.github.topiautio.blemeshctl.R
 import io.github.topiautio.blemeshctl.control.GroupLink
 import io.github.topiautio.blemeshctl.control.LinkStatus
+import io.github.topiautio.blemeshctl.control.ReportedState
 import io.github.topiautio.blemeshctl.control.SentOutcome
 import io.github.topiautio.blemeshctl.control.SentState
+import io.github.topiautio.blemeshctl.protocol.LightStatus
 import io.github.topiautio.blemeshctl.timer.FakeTextSource
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 class ControlTextsTests {
     private val text = FakeTextSource()
-    private val texts = ControlTexts(text)
+    private val texts = ControlTexts(text) { millis -> "t$millis" }
 
     private fun sent(outcome: SentOutcome, acknowledged: Int, total: Int) =
         SentState("Päälle", null, outcome, acknowledged, total, 0L)
@@ -84,6 +87,31 @@ class ControlTextsTests {
         assertEquals(
             text.expect(R.string.meta_join, text.plural(R.plurals.group_size, 2, 2), text.expect(R.string.link_unknown)),
             texts.groupMeta(2, link),
+        )
+    }
+
+    @Test
+    fun reportedStateSaysOnlyWhatTheLightReported() {
+        fun reported(status: LightStatus?) = texts.reported(ReportedState(status, 42L))
+
+        assertNull(texts.reported(null))
+        assertEquals(text.expect(R.string.reported_unknown, "t42"), reported(null))
+        assertEquals(text.expect(R.string.reported_off, "t42"), reported(LightStatus(0x67, 0, 0, 0, 0, 0)))
+        assertEquals(
+            text.expect(R.string.reported_on, "t42", 70, text.expect(R.string.reported_colour, "123456")),
+            reported(LightStatus(0x67, 70, 0x12, 0x34, 0x56, 0)),
+        )
+        assertEquals(
+            text.expect(R.string.reported_on, "t42", 100, text.expect(R.string.reported_colour, "0001ff")),
+            reported(LightStatus(0x67, 100, 0x00, 0x01, 0xff, 0)),
+        )
+        assertEquals(
+            text.expect(R.string.reported_on, "t42", 50, text.expect(R.string.reported_white)),
+            reported(LightStatus(0x67, 50, 0, 0, 0, 255)),
+        )
+        assertEquals(
+            text.expect(R.string.reported_on, "t42", 50, text.expect(R.string.reported_colour_and_white, "ff0000")),
+            reported(LightStatus(0x67, 50, 0xff, 0, 0, 255)),
         )
     }
 }

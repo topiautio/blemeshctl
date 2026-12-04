@@ -4,33 +4,43 @@ from __future__ import annotations
 
 import asyncio
 import secrets
-from dataclasses import dataclass
+import time
+from collections.abc import Callable
+from dataclasses import dataclass, field
 
 from bleak import BleakClient, BleakScanner
+
+from .att import BDADDR_LE_PUBLIC, BDADDR_LE_RANDOM, AttClient, AttError, AttTransport, L2capAttTransport
 
 from .protocol import (
     COMMAND_ON_OFF,
     COMMAND_RGB,
+    COMMAND_STATUS_QUERY,
     COMMAND_WHITE,
     DEFAULT_MESH_NAME,
     DEFAULT_PASSWORD,
     TELINK_COMPANY_ID,
     AdvertisementInfo,
+    LightStatus,
     TelinkProtocolError,
     build_command_frame,
     build_pair_request,
+    decrypt_notification,
     derive_session_key,
     encrypt_command_frame,
     off_parameters,
     on_parameters,
     parse_advertisement,
+    parse_status_report,
     rgb_parameters,
+    status_query_parameters,
     white_parameters,
 )
 
 SERVICE_UUID = "00010203-0405-0607-0809-0a0b0c0d1910"
 PAIR_UUID = "00010203-0405-0607-0809-0a0b0c0d1914"
 COMMAND_UUID = "00010203-0405-0607-0809-0a0b0c0d1912"
+NOTIFY_UUID = "00010203-0405-0607-0809-0a0b0c0d1911"
 DEFAULT_CONNECTION_SCAN_TIMEOUT = 20.0
 BROADCAST_MESH_ADDRESS = 0xFFFF
 
@@ -58,6 +68,25 @@ def validate_target_mesh_address(mesh_address: int | None) -> None:
         raise TelinkProtocolError("target mesh address 0xffff is the broadcast address and is not allowed")
     if not 0 <= mesh_address < BROADCAST_MESH_ADDRESS:
         raise TelinkProtocolError("target mesh address must be from 0x0000 through 0xfffe")
+
+
+@dataclass(frozen=True)
+class CapturedNotification:
+    """One notification from the status characteristic, before interpretation."""
+
+    elapsed: float
+    raw: bytes
+    decrypted: bytes | None
+    error: str | None = None
+
+
+@dataclass(frozen=True)
+class StatusCapture:
+    """What one light reported over its status characteristic."""
+
+    info: AdvertisementInfo
+    status: LightStatus | None
+    notifications: list[CapturedNotification] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -307,3 +336,108 @@ class BleMeshSession:
                         "Bluetooth connection dropped; command outcome is unknown, retry manually"
                     ) from error
                 raise BleMeshError(f"Bluetooth command failed: {error}") from error
+
+
+def _address_type(device: object) -> int:
+    """Return the LE address type BlueZ reported for a scanned device."""
+
+    details = getattr(device, "details", None)
+    if isinstance(details, dict):
+        props = details.get("props")
+        if isinstance(props, dict) and props.get("AddressType") == "random":
+            return BDADDR_LE_RANDOM
+    return BDADDR_LE_PUBLIC
+
+
+def capture_status_sync(
+    info: AdvertisementInfo,
+    transport: AttTransport,
+    mesh_name: str,
+    password: str,
+    listen_seconds: float,
+    query: bool = True,
+    stop_at_status: bool = True,
+    clock: Callable[[], float] = time.monotonic,
+    sleep: Callable[[float], None] = time.sleep,
+) -> StatusCapture:
+    """Log in over raw ATT, enable status reports, and collect them.
+
+    The light's status characteristic is enabled by writing ``0x01`` to its
+    value; its notification descriptor is never written, because the tested
+    light leaves that write unanswered and the link then drops. With ``query``
+    one ``0xDA`` status query is sent to the light's own mesh address. Nothing
+    that changes the light is sent.
+    """
+
+    att = AttClient(transport, clock)
+    try:
+        handles = att.characteristic_handles(SERVICE_UUID)
+        try:
+            pair_handle = handles[PAIR_UUID]
+            notify_handle = handles[NOTIFY_UUID]
+            command_handle = handles[COMMAND_UUID]
+        except KeyError as exc:
+            raise BleMeshError(f"the light lacks Telink characteristic {exc.args[0]}") from exc
+        pair_request, local_random = build_pair_request(mesh_name, password)
+        att.write(pair_handle, pair_request)
+        sleep(0.2)
+        session_key = derive_session_key(mesh_name, password, local_random, att.read(pair_handle))
+        att.write(notify_handle, b"\x01")
+        started = clock()
+        if query:
+            sequence = secrets.randbelow(0xFFFFFE) + 1
+            frame = build_command_frame(sequence, info.mesh_address, COMMAND_STATUS_QUERY, status_query_parameters())
+            att.write(command_handle, encrypt_command_frame(session_key, info.address, frame))
+
+        captured: list[CapturedNotification] = []
+        status: LightStatus | None = None
+        deadline = started + listen_seconds
+        while (remaining := deadline - clock()) > 0:
+            notification = att.wait_for_notification(lambda item: item.handle == notify_handle, remaining)
+            if notification is None:
+                break
+            try:
+                decrypted: bytes | None = decrypt_notification(session_key, info.address, notification.value)
+                error = None
+            except TelinkProtocolError as exc:
+                decrypted, error = None, str(exc)
+            captured.append(
+                CapturedNotification(notification.received_at - started, notification.value, decrypted, error)
+            )
+            if status is None and decrypted is not None:
+                status = parse_status_report(decrypted, info.mesh_address)
+                if status is not None and stop_at_status:
+                    break
+        return StatusCapture(info, status, captured)
+    except AttError as exc:
+        raise BleMeshError(f"status read failed: {exc}") from exc
+    finally:
+        att.close()
+
+
+async def capture_status(
+    address: str,
+    mesh_name: str = DEFAULT_MESH_NAME,
+    password: str = DEFAULT_PASSWORD,
+    scan_timeout: float = DEFAULT_CONNECTION_SCAN_TIMEOUT,
+    connect_timeout: float = 20.0,
+    listen_seconds: float = 5.0,
+    query: bool = True,
+    stop_at_status: bool = True,
+) -> StatusCapture:
+    """Find one light by address and read its status over a direct ATT link."""
+
+    if listen_seconds <= 0:
+        raise ValueError("listen time must be positive")
+    target = await select_light(address, scan_timeout)
+
+    def run() -> StatusCapture:
+        try:
+            transport = L2capAttTransport(target.info.address, _address_type(target.device), connect_timeout)
+        except AttError as exc:
+            raise InitialConnectionError(f"Bluetooth connection attempt failed: {exc}") from exc
+        return capture_status_sync(
+            target.info, transport, mesh_name, password, listen_seconds, query, stop_at_status
+        )
+
+    return await asyncio.to_thread(run)

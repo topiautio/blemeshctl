@@ -87,6 +87,7 @@ class LightController(
     /** One link per group member, so a group keeps one connection per light. */
     private val groupLinks = LinkedHashMap<String, LightLink>()
     private val sent = LinkedHashMap<String, SentState>()
+    private val reported = LinkedHashMap<String, ReportedState>()
     private var lastUsed: String? = null
     private var operationJob: Job? = null
     private var programJob: Job? = null
@@ -133,6 +134,7 @@ class LightController(
             work = work,
             status = status,
             sent = sent.toMap(),
+            reported = reported.toMap(),
         )
 
     /** A scan, command, script or scene is running. */
@@ -329,6 +331,47 @@ class LightController(
             } catch (exception: Exception) {
                 if (exception is InitialConnectionException) unreachable += address
                 record(target, SentState(command.label, command.rgb, outcomeOf(exception), 0, 1, clock()))
+                showError(exception)
+            } finally {
+                connecting -= address
+            }
+        }
+    }
+
+    /**
+     * Ask one light for its status and keep what it reports. Nothing that changes the light is
+     * sent. A light that does not answer is recorded as unknown, never as a guessed state.
+     */
+    fun readStatus(target: ControlTarget.Light) {
+        val link = mainLink ?: return
+        val address = target.address.uppercase(Locale.ROOT)
+        if (busy || !readyOrExplain()) return
+        if (address in timers.lockedAddresses()) {
+            postStatus("Ajastin pitää valoa ${displayName(address)} varattuna, joten sen tilaa ei voi nyt lukea.")
+            return
+        }
+        val credentials = credentials()
+        cancelWarmConnection()
+        warmHeld = false
+        releaseGroupLinks()
+        if (link.connectedAddress?.uppercase(Locale.ROOT) != address) connecting += address
+        startOperation(RunningWork(target, "Tilan luku", program = false)) {
+            try {
+                postStatus("Kysytään valon ${displayName(address)} tilaa…")
+                val reading = link.readStatus(address, lightInfo[address], credentials)
+                learn(reading.info, remember = true)
+                reported[address] = ReportedState(reading.status, clock())
+                postStatus(
+                    if (reading.status == null) {
+                        "Valo ${displayName(address)} ei vastannut tilakyselyyn, joten sen tila on tuntematon."
+                    } else {
+                        "Valo ${displayName(address)} ilmoitti tilansa."
+                    },
+                )
+            } catch (exception: CancellationException) {
+                throw exception
+            } catch (exception: Exception) {
+                if (exception is InitialConnectionException) unreachable += address
                 showError(exception)
             } finally {
                 connecting -= address
@@ -725,6 +768,8 @@ class LightController(
 
     private fun record(target: ControlTarget, state: SentState) {
         sent[target.key] = state
+        // A later command may have changed the light, so its earlier report no longer holds.
+        if (target is ControlTarget.Light) reported.remove(target.address.uppercase(Locale.ROOT))
     }
 
     private fun recordGroup(
