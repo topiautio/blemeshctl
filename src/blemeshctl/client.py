@@ -162,6 +162,54 @@ async def select_light(address: str | None, timeout: float) -> DiscoveredLight:
     return lights[0]
 
 
+async def _open_login(
+    target: DiscoveredLight, mesh_name: str, password: str, connect_timeout: float
+) -> tuple[BleakClient, bytes]:
+    """Connect to ``target`` and log in; return the client and the session key.
+
+    A :class:`TelinkProtocolError` means the light answered the login but its
+    reply did not match the credentials. Any other failure is reported as an
+    :class:`InitialConnectionError`. The client is disconnected on failure.
+    """
+
+    pair_request, local_random = build_pair_request(mesh_name, password)
+    client = BleakClient(target.device, timeout=connect_timeout)
+    try:
+        await client.connect()
+        await client.write_gatt_char(PAIR_UUID, pair_request, response=True)
+        await asyncio.sleep(0.2)
+        pair_response = bytes(await client.read_gatt_char(PAIR_UUID))
+        session_key = derive_session_key(mesh_name, password, local_random, pair_response)
+    except TelinkProtocolError:
+        try:
+            await client.disconnect()
+        except Exception:
+            pass
+        raise
+    except Exception as exc:
+        try:
+            await client.disconnect()
+        except Exception:
+            pass
+        raise InitialConnectionError(f"Bluetooth connection attempt failed: {exc}") from exc
+    return client, session_key
+
+
+async def verify_login(
+    target: DiscoveredLight,
+    mesh_name: str = DEFAULT_MESH_NAME,
+    password: str = DEFAULT_PASSWORD,
+    connect_timeout: float = 20.0,
+) -> None:
+    """Connect, log in, and disconnect again without sending any light command."""
+
+    client, _ = await _open_login(target, mesh_name, password, connect_timeout)
+    try:
+        await client.disconnect()
+    except Exception:
+        pass
+
+
 class BleMeshController:
     """Send a normal light-control command with a short-lived session."""
 
@@ -266,28 +314,7 @@ class BleMeshSession:
 
     async def _connect(self) -> None:
         target = await select_light(self.address, self.scan_timeout)
-        pair_request, local_random = build_pair_request(self.mesh_name, self.password)
-        client = BleakClient(target.device, timeout=self.connect_timeout)
-        try:
-            await client.connect()
-            await client.write_gatt_char(PAIR_UUID, pair_request, response=True)
-            await asyncio.sleep(0.2)
-            pair_response = bytes(await client.read_gatt_char(PAIR_UUID))
-            session_key = derive_session_key(
-                self.mesh_name, self.password, local_random, pair_response
-            )
-        except TelinkProtocolError:
-            try:
-                await client.disconnect()
-            except Exception:
-                pass
-            raise
-        except Exception as exc:
-            try:
-                await client.disconnect()
-            except Exception:
-                pass
-            raise InitialConnectionError(f"Bluetooth connection attempt failed: {exc}") from exc
+        client, session_key = await _open_login(target, self.mesh_name, self.password, self.connect_timeout)
         self._client = client
         self._info = target.info
         self._session_key = session_key
