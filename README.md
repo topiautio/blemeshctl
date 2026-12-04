@@ -558,6 +558,19 @@ held by a timer is left alone. A failure, an unknown state, or a refusal posts
 a notification. Bluetooth must be on and the app must have the Bluetooth
 permission.
 
+If Bluetooth is off, the tile or widget sends nothing and says *Bluetooth on
+pois tai lupa puuttuu*. GrapheneOS can turn Bluetooth off by itself after a
+while with nothing connected (its Bluetooth timeout setting), so this message
+may appear after an idle period; turn Bluetooth on and tap again.
+
+The tile and widget were tested on a Pixel 9a with GrapheneOS (Android 17, API
+37): tile taps toggled a light both ways and the tile redrew from the light's
+report, the widget's Päälle and Pois were acknowledged and changed the light,
+and a press with Bluetooth off sent nothing. On that phone Android allowed the
+foreground service from both a tile tap and a widget button. Other Android
+versions are covered only by the unit tests; the tile falls back to a brief
+invisible activity if a version refuses the service.
+
 The app needs Android 8.0 or newer with Bluetooth LE. Android 12 and newer ask
 for the Nearby devices permission; older versions ask for location instead,
 which Android requires for Bluetooth scanning. Timers add the foreground-service
