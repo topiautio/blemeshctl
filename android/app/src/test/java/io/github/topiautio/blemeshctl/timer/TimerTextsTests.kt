@@ -78,6 +78,15 @@ class TimerTextsTests {
     }
 
     @Test
+    fun cardMetaShowsTargetAndFireTimeButLeavesTheStateToTheBadge() {
+        val record = record(TimerState.RUNNING, fireAt = (3600 + 120 + 3) * 1000L)
+        assertEquals(
+            text.expect(R.string.timer_card_meta, "Olohuone", text.expect(R.string.timer_clock, "01:02:03")),
+            texts.cardMeta(record),
+        )
+    }
+
+    @Test
     fun doneOutcomeCountsAcknowledgedStepsWithoutClaimingPhysicalState() {
         val outcome = texts.outcome(record(TimerState.DONE, TimerSteps(total = 4, executed = 4, ok = 4), started = 0))
         assertEquals(

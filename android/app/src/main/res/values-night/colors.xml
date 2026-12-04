@@ -7,4 +7,9 @@
     <color name="text_secondary">#a9c5b8</color>
     <color name="warning_text">#f0b98f</color>
     <color name="accent">#6cdbac</color>
+    <color name="card_background">#1c2b24</color>
+    <color name="control_background">#1a221e</color>
+    <color name="outline">#2e4038</color>
+    <color name="on_accent">#003826</color>
+    <color name="destructive">#ffb4ab</color>
 </resources>

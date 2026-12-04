@@ -1,0 +1,337 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- One light or one group: quick buttons, colour, brightness, scenes and actions. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:fitsSystemWindows="true"
+    android:orientation="vertical">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="4dp"
+        android:paddingTop="8dp"
+        android:paddingEnd="4dp">
+
+        <ImageButton
+            android:id="@+id/backButton"
+            style="@style/Widget.BleMeshCtl.IconButton"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:contentDescription="@string/back"
+            android:src="@drawable/ic_back" />
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="4dp"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/titleText"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:accessibilityHeading="true"
+                tools:targetApi="p"
+                android:ellipsize="end"
+                android:singleLine="true"
+                android:textAppearance="@style/TextAppearance.BleMeshCtl.Title" />
+
+            <TextView
+                android:id="@+id/metaText"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:textAppearance="@style/TextAppearance.BleMeshCtl.Caption" />
+        </LinearLayout>
+
+        <ImageButton
+            android:id="@+id/menuButton"
+            style="@style/Widget.BleMeshCtl.IconButton"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:contentDescription="@string/more_actions"
+            android:src="@drawable/ic_more_vert" />
+    </LinearLayout>
+
+    <ScrollView
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:fillViewport="true">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:paddingStart="16dp"
+            android:paddingTop="12dp"
+            android:paddingEnd="16dp"
+            android:paddingBottom="16dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal">
+
+                <Button
+                    android:id="@+id/onButton"
+                    style="@style/Widget.BleMeshCtl.Button.Primary"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:drawableStart="@drawable/ic_power"
+                    android:text="@string/turn_on" />
+
+                <Button
+                    android:id="@+id/offButton"
+                    style="@style/Widget.BleMeshCtl.Button"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="8dp"
+                    android:layout_weight="1"
+                    android:text="@string/turn_off" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingStart="2dp"
+                android:paddingEnd="2dp">
+
+                <View
+                    android:id="@+id/sentSwatch"
+                    android:layout_width="12dp"
+                    android:layout_height="12dp"
+                    android:layout_marginEnd="6dp"
+                    android:importantForAccessibility="no"
+                    android:visibility="gone" />
+
+                <TextView
+                    android:id="@+id/sentText"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:textAppearance="@style/TextAppearance.BleMeshCtl.Caption" />
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/lockText"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:text="@string/target_lock_note"
+                android:textAppearance="@style/TextAppearance.BleMeshCtl.Caption"
+                android:textColor="@color/warning_text"
+                android:visibility="gone" />
+
+            <RadioGroup
+                android:id="@+id/modeGroup"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
+                android:background="@drawable/bg_segment_group"
+                android:orientation="horizontal"
+                android:padding="3dp">
+
+                <RadioButton
+                    android:id="@+id/colourMode"
+                    style="@style/Widget.BleMeshCtl.Segment"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="@string/mode_colour" />
+
+                <RadioButton
+                    android:id="@+id/whiteMode"
+                    style="@style/Widget.BleMeshCtl.Segment"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="@string/mode_white" />
+            </RadioGroup>
+
+            <LinearLayout
+                android:id="@+id/colourPanel"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <io.github.topiautio.blemeshctl.color.ColorWheelView
+                    android:id="@+id/colourWheel"
+                    android:layout_width="180dp"
+                    android:layout_height="180dp" />
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="16dp"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/selected_colour"
+                        android:textAppearance="@style/TextAppearance.BleMeshCtl.Caption" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <View
+                            android:id="@+id/colourSwatch"
+                            android:layout_width="40dp"
+                            android:layout_height="40dp"
+                            android:contentDescription="@string/selected_colour_preview" />
+
+                        <TextView
+                            android:id="@+id/colourHex"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="10dp"
+                            android:fontFamily="monospace"
+                            android:textAppearance="@style/TextAppearance.BleMeshCtl" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:text="@string/colour_wheel_hint"
+                        android:textAppearance="@style/TextAppearance.BleMeshCtl.Caption" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/whiteHint"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:textAppearance="@style/TextAppearance.BleMeshCtl.Caption"
+                android:visibility="gone" />
+
+            <TextView
+                android:id="@+id/brightnessLabel"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="20dp"
+                android:labelFor="@+id/brightnessSeek"
+                android:paddingStart="4dp"
+                android:paddingEnd="4dp"
+                android:text="@string/brightness_initial"
+                android:textAppearance="@style/TextAppearance.BleMeshCtl" />
+
+            <SeekBar
+                android:id="@+id/brightnessSeek"
+                android:layout_width="match_parent"
+                android:layout_height="48dp"
+                android:max="100"
+                android:min="1" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:paddingStart="4dp"
+                android:paddingEnd="4dp"
+                android:text="@string/brightness_hint"
+                android:textAppearance="@style/TextAppearance.BleMeshCtl.Caption" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="24dp"
+                android:accessibilityHeading="true"
+                tools:targetApi="p"
+                android:paddingStart="4dp"
+                android:paddingEnd="4dp"
+                android:text="@string/scenes_heading"
+                android:textAppearance="@style/TextAppearance.BleMeshCtl.Section" />
+
+            <io.github.topiautio.blemeshctl.ui.FlowLayout
+                android:id="@+id/sceneChips"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp" />
+
+            <TextView
+                android:id="@+id/scenesHint"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:paddingStart="4dp"
+                android:paddingEnd="4dp"
+                android:textAppearance="@style/TextAppearance.BleMeshCtl.Caption" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="24dp"
+                android:accessibilityHeading="true"
+                tools:targetApi="p"
+                android:paddingStart="4dp"
+                android:paddingEnd="4dp"
+                android:text="@string/actions_heading"
+                android:textAppearance="@style/TextAppearance.BleMeshCtl.Section" />
+
+            <io.github.topiautio.blemeshctl.ui.FlowLayout
+                android:id="@+id/actionButtons"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp">
+
+                <Button
+                    android:id="@+id/timerButton"
+                    style="@style/Widget.BleMeshCtl.Button"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:drawableStart="@drawable/ic_clock"
+                    android:text="@string/schedule_action" />
+
+                <Button
+                    android:id="@+id/renameButton"
+                    style="@style/Widget.BleMeshCtl.Button"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/rename_light" />
+
+                <Button
+                    android:id="@+id/editGroupButton"
+                    style="@style/Widget.BleMeshCtl.Button"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/edit_group_members" />
+
+                <Button
+                    android:id="@+id/deleteGroupButton"
+                    style="@style/Widget.BleMeshCtl.Button.Destructive"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/delete_group_action" />
+            </io.github.topiautio.blemeshctl.ui.FlowLayout>
+
+            <TextView
+                android:id="@+id/detailsText"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="20dp"
+                android:paddingStart="4dp"
+                android:paddingEnd="4dp"
+                android:textAppearance="@style/TextAppearance.BleMeshCtl.Caption"
+                android:textIsSelectable="true" />
+        </LinearLayout>
+    </ScrollView>
+
+    <include layout="@layout/view_activity_bar" />
+</LinearLayout>

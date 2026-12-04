@@ -10,13 +10,15 @@
         <item name="android:windowActionModeOverlay">true</item>
         <item name="android:fontFamily">sans</item>
         <item name="android:colorAccent">@color/accent</item>
-        <item name="android:statusBarColor">@color/status_background</item>
+        <item name="android:statusBarColor">@color/window_background</item>
         <item name="android:navigationBarColor">@color/window_background</item>
         <item name="statusBackground">@color/status_background</item>
         <item name="editorBackground">@color/editor_background</item>
+        <item name="cardBackground">@color/card_background</item>
+        <item name="controlBackground">@color/control_background</item>
     </style>
 
-    <!-- Pure black for AMOLED screens; MainActivity applies it only in night mode. -->
+    <!-- Pure black for AMOLED screens; BaseActivity applies it only in night mode. -->
     <style name="Theme.BleMeshCtl.PureBlack">
         <item name="android:windowBackground">@color/black_background</item>
         <item name="android:colorBackground">@color/black_background</item>
@@ -24,5 +26,149 @@
         <item name="android:navigationBarColor">@color/black_background</item>
         <item name="statusBackground">@color/black_surface</item>
         <item name="editorBackground">@color/black_surface</item>
+        <item name="cardBackground">@color/black_surface</item>
+        <item name="controlBackground">@color/black_background</item>
+    </style>
+
+    <!-- Text. Colours come from colors.xml, so they follow night mode by themselves. -->
+    <style name="TextAppearance.BleMeshCtl" parent="@android:style/TextAppearance.Material">
+        <item name="android:textSize">15sp</item>
+        <item name="android:textColor">@color/text_primary</item>
+    </style>
+
+    <!-- The home screen's title. -->
+    <style name="TextAppearance.BleMeshCtl.Display">
+        <item name="android:textSize">28sp</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+    </style>
+
+    <!-- The title of every other screen. -->
+    <style name="TextAppearance.BleMeshCtl.Title">
+        <item name="android:textSize">20sp</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+    </style>
+
+    <style name="TextAppearance.BleMeshCtl.CardTitle">
+        <item name="android:textSize">16sp</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+    </style>
+
+    <style name="TextAppearance.BleMeshCtl.Caption">
+        <item name="android:textSize">13sp</item>
+        <item name="android:textColor">@color/text_secondary</item>
+    </style>
+
+    <!-- A label above a group of cards or controls. -->
+    <style name="TextAppearance.BleMeshCtl.Section">
+        <item name="android:textSize">13sp</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:textColor">@color/text_secondary</item>
+    </style>
+
+    <style name="TextAppearance.BleMeshCtl.Badge">
+        <item name="android:textSize">13sp</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+    </style>
+
+    <!-- Buttons: bg_control for everyday actions, Primary for the main one, Destructive for deleting. -->
+    <style name="Widget.BleMeshCtl.Button" parent="@android:style/Widget.Material.Button">
+        <item name="android:background">@drawable/bg_control</item>
+        <item name="android:textColor">@color/text_control</item>
+        <item name="android:textSize">15sp</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:minHeight">48dp</item>
+        <item name="android:minWidth">64dp</item>
+        <item name="android:paddingStart">16dp</item>
+        <item name="android:paddingEnd">16dp</item>
+        <item name="android:paddingTop">0dp</item>
+        <item name="android:paddingBottom">0dp</item>
+        <item name="android:gravity">center</item>
+        <item name="android:drawablePadding">8dp</item>
+        <item name="android:drawableTint">@color/text_control</item>
+        <item name="android:stateListAnimator">@null</item>
+        <item name="android:elevation">0dp</item>
+    </style>
+
+    <style name="Widget.BleMeshCtl.Button.Primary">
+        <item name="android:background">@drawable/bg_button_primary</item>
+        <item name="android:textColor">@color/text_on_accent</item>
+        <item name="android:drawableTint">@color/text_on_accent</item>
+    </style>
+
+    <style name="Widget.BleMeshCtl.Button.Destructive">
+        <item name="android:background">@drawable/bg_button_destructive</item>
+        <item name="android:textColor">@color/text_destructive</item>
+        <item name="android:drawableTint">@color/text_destructive</item>
+    </style>
+
+    <!-- A quiet text action such as Lisätietoja. -->
+    <style name="Widget.BleMeshCtl.TextButton" parent="@android:style/Widget.Material.Button.Borderless">
+        <item name="android:textColor">@color/text_accent</item>
+        <item name="android:textSize">15sp</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:minHeight">48dp</item>
+        <item name="android:minWidth">48dp</item>
+        <item name="android:paddingStart">8dp</item>
+        <item name="android:paddingEnd">8dp</item>
+    </style>
+
+    <!-- A scene or preset value; Chip.Add adds a new one. -->
+    <style name="Widget.BleMeshCtl.Chip" parent="Widget.BleMeshCtl.Button">
+        <item name="android:background">@drawable/bg_chip</item>
+        <item name="android:fontFamily">sans-serif</item>
+        <item name="android:paddingStart">18dp</item>
+        <item name="android:paddingEnd">18dp</item>
+        <item name="android:singleLine">true</item>
+        <item name="android:ellipsize">end</item>
+    </style>
+
+    <style name="Widget.BleMeshCtl.Chip.Add">
+        <item name="android:background">@drawable/bg_chip_add</item>
+        <item name="android:textColor">@color/text_accent</item>
+        <item name="android:drawableTint">@color/text_accent</item>
+    </style>
+
+    <!-- One option of a segmented control inside a bg_segment_group RadioGroup. -->
+    <style name="Widget.BleMeshCtl.Segment" parent="@android:style/Widget.Material.CompoundButton.RadioButton">
+        <item name="android:button">@null</item>
+        <item name="android:background">@drawable/bg_segment</item>
+        <item name="android:textColor">@color/text_segment</item>
+        <item name="android:textSize">15sp</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:gravity">center</item>
+        <item name="android:minHeight">42dp</item>
+        <item name="android:paddingStart">12dp</item>
+        <item name="android:paddingEnd">12dp</item>
+    </style>
+
+    <!-- A single-choice chip; ChoiceChips keeps one of a row checked. Wraps where a RadioGroup cannot. -->
+    <style name="Widget.BleMeshCtl.ChoiceChip" parent="Widget.BleMeshCtl.Segment">
+        <item name="android:background">@drawable/bg_chip_choice</item>
+        <item name="android:fontFamily">sans-serif</item>
+        <item name="android:minHeight">48dp</item>
+        <item name="android:paddingStart">18dp</item>
+        <item name="android:paddingEnd">18dp</item>
+        <item name="android:singleLine">true</item>
+        <item name="android:ellipsize">end</item>
+    </style>
+
+    <style name="Widget.BleMeshCtl.IconButton" parent="@android:style/Widget.Material.ImageButton">
+        <item name="android:background">?android:attr/selectableItemBackgroundBorderless</item>
+        <item name="android:minWidth">48dp</item>
+        <item name="android:minHeight">48dp</item>
+        <item name="android:scaleType">center</item>
+    </style>
+
+    <style name="Widget.BleMeshCtl.Card" parent="">
+        <item name="android:background">@drawable/bg_card</item>
+        <item name="android:orientation">vertical</item>
+    </style>
+
+    <style name="Widget.BleMeshCtl.ProgressBar" parent="@android:style/Widget.Material.ProgressBar.Horizontal">
+        <item name="android:progressDrawable">@drawable/progress_horizontal</item>
+        <item name="android:minHeight">6dp</item>
+        <item name="android:maxHeight">6dp</item>
     </style>
 </resources>

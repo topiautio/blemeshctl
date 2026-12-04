@@ -1,0 +1,127 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The script editor: a target, the full-height editor and the run button. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:fitsSystemWindows="true"
+    android:orientation="vertical">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:minHeight="56dp"
+        android:orientation="horizontal"
+        android:paddingStart="4dp"
+        android:paddingTop="8dp"
+        android:paddingEnd="4dp">
+
+        <ImageButton
+            android:id="@+id/backButton"
+            style="@style/Widget.BleMeshCtl.IconButton"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:contentDescription="@string/back"
+            android:src="@drawable/ic_back" />
+
+        <TextView
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="4dp"
+            android:layout_weight="1"
+            android:accessibilityHeading="true"
+            android:text="@string/script_title"
+            android:textAppearance="@style/TextAppearance.BleMeshCtl.Title"
+            tools:targetApi="p" />
+
+        <ImageButton
+            android:id="@+id/menuButton"
+            style="@style/Widget.BleMeshCtl.IconButton"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:contentDescription="@string/more_actions"
+            android:src="@drawable/ic_more_vert" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="16dp"
+        android:layout_marginTop="8dp"
+        android:layout_marginEnd="16dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:labelFor="@+id/targetSpinner"
+            android:paddingStart="4dp"
+            android:paddingEnd="12dp"
+            android:text="@string/timer_target_label"
+            android:textAppearance="@style/TextAppearance.BleMeshCtl.Section" />
+
+        <Spinner
+            android:id="@+id/targetSpinner"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:minHeight="48dp" />
+
+        <TextView
+            android:id="@+id/noTargetsText"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="@string/timer_no_targets"
+            android:textAppearance="@style/TextAppearance.BleMeshCtl.Caption"
+            android:textColor="@color/warning_text"
+            android:visibility="gone" />
+    </LinearLayout>
+
+    <!-- The text is kept in settings, not in the saved state: a long script would overflow it. -->
+    <EditText
+        android:id="@+id/scriptEditor"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_marginStart="16dp"
+        android:layout_marginTop="8dp"
+        android:layout_marginEnd="16dp"
+        android:layout_weight="1"
+        android:background="?attr/editorBackground"
+        android:fontFamily="monospace"
+        android:gravity="start|top"
+        android:hint="@string/script_editor_hint"
+        android:importantForAutofill="no"
+        android:inputType="textMultiLine|textNoSuggestions"
+        android:padding="12dp"
+        android:saveEnabled="false"
+        android:scrollbars="vertical"
+        android:textSize="14sp" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="16dp"
+        android:layout_marginTop="8dp"
+        android:layout_marginEnd="16dp"
+        android:paddingStart="4dp"
+        android:paddingEnd="4dp"
+        android:text="@string/script_help"
+        android:textAppearance="@style/TextAppearance.BleMeshCtl.Caption" />
+
+    <Button
+        android:id="@+id/runButton"
+        style="@style/Widget.BleMeshCtl.Button.Primary"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="16dp"
+        android:layout_marginTop="8dp"
+        android:layout_marginEnd="16dp"
+        android:layout_marginBottom="8dp"
+        android:drawableStart="@drawable/ic_play"
+        android:text="@string/run_script" />
+
+    <include layout="@layout/view_activity_bar" />
+</LinearLayout>

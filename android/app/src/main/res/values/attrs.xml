@@ -3,4 +3,6 @@
     <!-- Backgrounds that the pure black theme replaces; text colours stay in colors.xml. -->
     <attr name="statusBackground" format="color|reference" />
     <attr name="editorBackground" format="color|reference" />
+    <attr name="cardBackground" format="color|reference" />
+    <attr name="controlBackground" format="color|reference" />
 </resources>

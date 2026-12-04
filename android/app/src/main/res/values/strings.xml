@@ -2,25 +2,13 @@
 <resources>
     <string name="app_name">BleMesh CTL</string>
     <string name="appearance">Ulkoasu</string>
-    <string name="basic_controls">Perusohjaus</string>
-    <string name="bluetooth_permission">Bluetooth-lupa</string>
-    <string name="bluetooth_permission_ok">Bluetooth-lupa OK</string>
     <string name="brightness">Kirkkaus: %1$d %%</string>
     <string name="brightness_initial">Kirkkaus: 100 %%</string>
     <string name="cancel">Peruuta</string>
-    <string name="colour_wheel_description">Valitse valon väri värirullasta</string>
-    <string name="colour_wheel_help">Valitse sävy vetämällä merkkiä värirullassa. Keskellä väri on valkoinen ja reunalla voimakkain.</string>
-    <string name="default_mesh_name">BleMesh</string>
-    <string name="default_mesh_password">mesh123</string>
     <string name="default_script">on\ncolor ff0000 100\nwait 1s\ncolor 00ff00 100\nwait 1s\ncolor 0000ff 100</string>
     <string name="delete">Poista</string>
-    <string name="delete_group">Poista</string>
-    <string name="disconnect">Katkaise</string>
-    <string name="edit_group">Muokkaa…</string>
     <string name="group_members">Ryhmän valot</string>
     <string name="group_name_hint">Ryhmän nimi, esim. Makuuhuone</string>
-    <string name="initial_status">Valmis. Viimeksi käytetty valo yhdistetään automaattisesti.</string>
-    <string name="light">Valo</string>
     <string name="light_name_hint">Nimi, esim. Olohuone (tyhjä poistaa nimen)</string>
     <string name="mesh_credentials">Mesh-tunnukset</string>
     <string name="mesh_name">Mesh-nimi</string>
@@ -28,8 +16,6 @@
     <string name="name_rule_help">Nimi alkaa kirjaimella tai numerolla ja voi sisältää kirjaimia A–Z, numeroita, välilyöntejä, _ ja -. Valolla ja ryhmällä ei voi olla samaa nimeä.</string>
     <string name="new_group">Uusi ryhmä…</string>
     <string name="no_scenes">Ei tallennettuja kohtauksia.</string>
-    <string name="no_selected_device">Ei valittua laitetta.</string>
-    <string name="open_file">Avaa…</string>
     <string name="pure_black_dark_theme">Täysmusta tumma teema (AMOLED)</string>
     <string name="pure_black_help">Vaikuttaa vain, kun puhelin käyttää tummaa teemaa.</string>
     <string name="rainbow_example">Sateenkaari</string>
@@ -38,40 +24,27 @@
     <string name="run_script">Aja skripti</string>
     <string name="safety_note">Sovellus lähettää vain normaalit on/off-, väri- ja valkoisen valon komennot. Se ei tee paritusta, resetointia, provisiointia eikä OTA-päivityksiä.</string>
     <string name="save">Tallenna</string>
-    <string name="save_scene">Tallenna kohtaus…</string>
-    <string name="scan_eight_seconds">Skannaa 8 s</string>
     <string name="scene_from">Kohtauksen sisältö</string>
     <string name="scene_name_hint">Kohtauksen nimi, esim. Elokuva</string>
     <string name="scenes_heading">Kohtaukset</string>
     <string name="scenes_help">Napauta kohtausta, niin se ajetaan valitulle kohteelle. Pitkä painallus nimeää, poistaa tai avaa kohtauksen editoriin.</string>
-    <string name="script_heading">.blemesh-skripti</string>
     <string name="script_help">Skripti validoidaan kokonaan ennen ensimmäistä komentoa. Se pyörii vain sovelluksen ollessa etualalla.</string>
     <string name="selected_colour">Valittu väri</string>
     <string name="selected_colour_preview">Valitun värin esikatselu</string>
-    <string name="selected_light_description">Löydetty BleMesh-valo</string>
-    <string name="set_colour">Lähetä valittu väri</string>
-    <string name="set_white">Valkoinen valo</string>
     <string name="stop_script">Pysäytä</string>
     <string name="subtitle">Legacy Telink -valon suora BLE-ohjaus</string>
-    <string name="target_description">Komentojen kohde: valittu valo tai ryhmä</string>
-    <string name="target_heading">Kohde</string>
-    <string name="target_help">Ohjaimet, skriptit ja kohtaukset menevät valitulle valolle tai kaikille ryhmän valoille.</string>
     <string name="timer_heading">Ajastin</string>
     <string name="timer_help">Ajastin ajetaan taustapalvelussa, joten sovelluksen voi sulkea ja näytön sammuttaa. Ajastimet eivät säily, jos puhelin käynnistetään uudelleen tai sovellus lopetetaan väkisin. Valo hyväksyy vain yhden yhteyden: kun kohteen ajastin on aktiivinen, sovellus vapauttaa kohteen valojen yhteydet eikä avaa niitä itse uudelleen. Jos lähetät samalle valolle komentoja käsin ajastimen aikana, ne voivat häiritä ajastimen lähetystä.</string>
     <string name="timer_action_scene">Kohtaus</string>
     <string name="timer_action_fade">Himmennys</string>
     <string name="timer_action_sunrise">Auringonnousu</string>
-    <string name="timer_wake_hint">Herätysaika 24 h muodossa, esim. 07:00</string>
     <string name="timer_sunrise_duration_hint">Kesto (1 min – 6 h, oletus 30m)</string>
     <string name="timer_sunrise_help">Valo himmenee syvänpunaisesta lämpimän valkoiseen ja saavuttaa täyden kirkkauden herätysaikana. Valo jää päälle. Muista pitää myös varaherätys.</string>
     <string name="timer_desc_sunrise">Auringonnousu %1$s, valmis %2$s</string>
     <string name="timer_error_time">Anna aika muodossa HH:MM, esim. 07:00.</string>
     <string name="timer_error_sunrise_range">Auringonnousun kesto on 1 min – 6 h.</string>
     <string name="timer_error_too_close">Herätysaikaan on alle minuutti. Valitse myöhäisempi aika tai lyhyempi kesto.</string>
-    <string name="timer_no_scene_choice">Ei tallennettuja kohtauksia</string>
     <string name="timer_delay_hint">Viive (1 s – 24 h), esim. 30m</string>
-    <string name="timer_fade_wheel">Värirullan valittu väri</string>
-    <string name="timer_fade_white">Valkoinen</string>
     <string name="timer_fade_duration_hint">Kesto (1 s – 24 h), esim. 20m</string>
     <string name="timer_fade_from_hint">Alkaen % (1–100, oletus 100)</string>
     <string name="timer_fade_to_hint">Loppuun % (1–100, tyhjä = pois)</string>
@@ -139,4 +112,153 @@
     <string name="timer_target_group">Ryhmä %1$s</string>
     <string name="turn_off">Pois</string>
     <string name="turn_on">Päälle</string>
+    <!-- Screens shared by the light, group and home views. -->
+    <string name="back">Takaisin</string>
+    <string name="close">Sulje</string>
+    <string name="status_title">Tila</string>
+    <string name="work_running">%1$s · %2$s</string>
+    <string name="bluetooth_no_adapter">Tämä Android-laite ei tarjoa Bluetooth-sovitinta.</string>
+    <string name="bluetooth_permission_missing">Androidin Bluetooth-lupa puuttuu. Hyväksy järjestelmän Nearby devices -pyyntö.</string>
+    <string name="bluetooth_enable">Kytke Bluetooth päälle Androidin järjestelmäikkunasta ja yritä sitten uudelleen.</string>
+    <string name="bluetooth_permission_granted">Bluetooth-lupa myönnettiin. Valo etsitään tai yhdistetään automaattisesti…</string>
+    <string name="bluetooth_permission_denied">Bluetooth-lupaa ei myönnetty. Sovellus ei voi skannata eikä ohjata valoa.</string>
+    <string name="bluetooth_enabled">Bluetooth on päällä. Valo etsitään tai yhdistetään automaattisesti…</string>
+
+    <!-- What the app knows about a connection. None of these claims a light state. -->
+    <string name="link_timer">Ajastimen käytössä</string>
+    <string name="link_connecting">Yhdistetään…</string>
+    <string name="link_connected">Yhdistetty</string>
+    <string name="link_unreachable">Ei tavoitettu</string>
+    <string name="link_seen">Löytyi skannauksessa</string>
+    <string name="link_unknown">Ei yhteyttä</string>
+    <string name="group_link_partial">Yhdistetty %1$d/%2$d</string>
+    <string name="group_link_unreachable">Ei tavoitettu %1$d/%2$d</string>
+    <plurals name="group_size">
+        <item quantity="one">Ryhmä · %1$d valo</item>
+        <item quantity="other">Ryhmä · %1$d valoa</item>
+    </plurals>
+    <string name="meta_join">%1$s · %2$s</string>
+
+    <!-- What the app last sent. An acknowledgement only means the light accepted the write. -->
+    <string name="sent_none">Tässä istunnossa ei ole vielä lähetetty mitään.</string>
+    <string name="sent_line">Viimeksi lähetetty: %1$s · %2$s</string>
+    <string name="sent_acknowledged">kuitattu</string>
+    <string name="sent_acknowledged_count">kuitattu %1$d/%2$d</string>
+    <string name="sent_failed">ei kuittausta</string>
+    <string name="sent_uncertain">lopputulos epävarma</string>
+    <string name="sent_stopped">pysäytetty</string>
+
+    <!-- Light and group screen. -->
+    <string name="mode_colour">Väri</string>
+    <string name="mode_white">Valkoinen</string>
+    <string name="colour_wheel_hint">Keskellä väri on valkoinen, reunalla voimakkain. Väri lähetetään, kun nostat sormen.</string>
+    <string name="colour_hex">#%1$s</string>
+    <string name="white_hint">Valkoinen käyttää valon omia valkoisia ledejä (%1$d K).</string>
+    <string name="brightness_hint">Kirkkaus lähetetään, kun päästät irti.</string>
+    <string name="actions_heading">Toiminnot</string>
+    <string name="edit_group_members">Muokkaa ryhmää…</string>
+    <string name="disconnect_light">Katkaise yhteys</string>
+    <string name="more_actions">Lisää toimintoja</string>
+    <string name="delete_group_action">Poista ryhmä…</string>
+    <string name="target_lock_note">Ajastin käyttää tämän kohteen valoja. Sovellus ei avaa niille yhteyttä itse, ja käsin lähetetyt komennot voivat häiritä ajastinta.</string>
+    <string name="group_members_line">Jäsenet: %1$s</string>
+    <string name="light_details_pending">Osoite %1$s · tiedot päivittyvät, kun yhteys avautuu.</string>
+    <string name="scene_actions">Kohtauksen toiminnot</string>
+
+    <!-- The home screen. -->
+    <string name="home_title">Valot</string>
+    <string name="scan_lights_description">Skannaa valot (8 s)</string>
+    <string name="scan_lights">Skannaa valot</string>
+    <string name="groups_heading">Ryhmät</string>
+    <string name="lights_heading">Yksittäiset valot</string>
+    <string name="no_lights">Valoja ei ole vielä löydetty. Skannaa lähellä olevat valot, niin ne tulevat tähän.</string>
+    <string name="bluetooth_permission_banner">Bluetooth-lupa puuttuu. Sovellus tarvitsee sen valojen etsimiseen ja ohjaamiseen.</string>
+    <string name="grant_permission">Anna lupa</string>
+    <string name="quick_on_description">Päälle: %1$s</string>
+    <string name="quick_off_description">Pois: %1$s</string>
+    <string name="automations_subtitle_none">Ajastimet ja skriptit</string>
+    <plurals name="automations_active">
+        <item quantity="one">%1$d aktiivinen ajastin</item>
+        <item quantity="other">%1$d aktiivista ajastinta</item>
+    </plurals>
+
+    <!-- Automaatiot: timers. -->
+    <string name="automations_title">Automaatiot</string>
+    <string name="timers_heading">Ajastimet</string>
+    <string name="new_timer">Uusi ajastin</string>
+    <string name="timer_card_meta">%1$s · %2$s</string>
+    <string name="cancel_timer_named">Peruuta ajastin %1$s</string>
+    <string name="automations_caveat">Ajastimet toimivat taustapalvelussa, mutta katoavat, jos puhelin käynnistetään uudelleen tai sovellus pysäytetään väkisin. Käsin lähetetyt komennot samalle valolle voivat häiritä. Pidä auringonnousun rinnalla varaherätys.</string>
+    <string name="more_info">Lisätietoja</string>
+    <string name="timer_info_title">Ajastimista</string>
+    <string name="schedule_action">Ajasta…</string>
+
+    <!-- The timer form. -->
+    <string name="timer_target_label">Kohde</string>
+    <string name="timer_action_label">Toiminto</string>
+    <string name="timer_delay_label">Viive</string>
+    <string name="timer_no_targets">Ei valoja eikä ryhmiä. Skannaa valot ensin etusivulla.</string>
+    <string name="timer_no_scenes_help">Ei tallennettuja kohtauksia. Tallenna kohtaus valon tai ryhmän näkymässä.</string>
+    <string name="duration_minutes">%1$d min</string>
+    <string name="duration_hours">%1$d h</string>
+    <string name="duration_custom">Muu…</string>
+    <string name="timer_fade_colour_label">Väri</string>
+    <string name="timer_fade_colour_option">Väri</string>
+    <string name="timer_fade_white_option">Valkoinen %1$d K</string>
+    <string name="change_colour">Vaihda…</string>
+    <string name="change_colour_description">Vaihda himmennyksen väri</string>
+    <string name="timer_fade_colour_title">Himmennyksen väri</string>
+    <string name="choose">Valitse</string>
+    <string name="timer_duration_label">Kesto</string>
+    <string name="timer_fade_levels_label">Kirkkaus</string>
+    <string name="timer_wake_label">Herätysaika</string>
+    <string name="timer_wake_button">Herätysaika %1$s. Vaihda napauttamalla.</string>
+
+    <!-- Automaatiot: scripts. -->
+    <string name="scripts_heading">Skriptit</string>
+    <string name="own_script">Oma skripti</string>
+    <string name="own_script_empty">Tyhjä</string>
+    <string name="example_script">Esimerkki</string>
+    <string name="open_script_file">Avaa tiedosto…</string>
+
+    <!-- The script editor. -->
+    <string name="script_title">Skripti</string>
+    <string name="script_editor_hint">.blemesh-skripti, esim. on</string>
+    <string name="load_example">Esimerkki: %1$s</string>
+    <string name="save_as_scene">Tallenna kohtauksena…</string>
+    <string name="replace_script_title">Korvataanko skripti?</string>
+    <string name="replace_script_message">Editorissa oleva skripti korvataan, eikä sitä voi palauttaa. Mitään ei lähetetä valoihin.</string>
+    <string name="replace">Korvaa</string>
+    <string name="example_loaded">Esimerkki %1$s ladattiin editoriin. Sitä ei ole vielä ajettu.</string>
+    <string name="script_file_opened">Skripti avattiin editoriin. Se tarkistetaan vasta, kun painat Aja skripti.</string>
+    <string name="scene_opened_in_editor">Kohtaus \'%1$s\' avattiin editoriin. Sitä ei ole ajettu.</string>
+    <string name="script_file_unreadable">Tiedostoa ei voitu lukea.</string>
+    <plurals name="script_file_too_large">
+        <item quantity="one">Skriptitiedosto on liian suuri: enintään %1$d merkki.</item>
+        <item quantity="other">Skriptitiedosto on liian suuri: enintään %1$d merkkiä.</item>
+    </plurals>
+
+    <!-- Settings. -->
+    <string name="settings_title">Asetukset</string>
+    <string name="mesh_credentials_help">Valot hyväksyvät yhteyden vain oikealla mesh-nimellä ja salasanalla. Tunnukset tallennetaan vain tähän puhelimeen, eikä niitä varmuuskopioida.</string>
+
+    <!-- Dialogs for names, groups and scenes. -->
+    <string name="rename_light_title">Nimeä valo %1$s</string>
+    <string name="group_needs_lights">Skannaa ensin valot, jotta ne voi lisätä ryhmään.</string>
+    <string name="new_group_title">Uusi ryhmä</string>
+    <string name="edit_group_title">Muokkaa ryhmää \'%1$s\'</string>
+    <string name="delete_group_title">Poistetaanko ryhmä \'%1$s\'?</string>
+    <string name="delete_group_message">Valot ja niiden nimet säilyvät. Valoihin ei lähetetä mitään.</string>
+    <string name="save_scene_title">Tallenna kohtaus</string>
+    <string name="scene_option_colour">Väri #%1$s, kirkkaus %2$d %%</string>
+    <string name="scene_option_white">Valkoinen %1$d K, kirkkaus %2$d %%</string>
+    <string name="scene_option_script">Skriptieditorin skripti</string>
+    <string name="scene_title">Kohtaus \'%1$s\'</string>
+    <string name="scene_apply">Käytä</string>
+    <string name="scene_rename">Nimeä uudelleen…</string>
+    <string name="scene_open_in_editor">Avaa editoriin</string>
+    <string name="scene_delete">Poista…</string>
+    <string name="rename_scene_title">Nimeä kohtaus \'%1$s\'</string>
+    <string name="delete_scene_title">Poistetaanko kohtaus \'%1$s\'?</string>
+    <string name="delete_scene_message">Valoihin ei lähetetä mitään.</string>
 </resources>

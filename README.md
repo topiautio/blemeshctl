@@ -386,33 +386,48 @@ the same ramp that you can run with `blemeshctl script`.
 ## Android app
 
 The `android/` directory holds a native Android app that uses the same Telink
-protocol, `.blemesh` script language, and safety limits as the CLI. It scans
-for compatible lights, remembers the last one used and connects to it ahead of
-time, and offers on, off, a colour wheel with brightness, a white-light button
-that sends the same white-LED command as `white`, and a script editor with the
-two bundled examples. Scripts run only while the app is in the foreground. The
+protocol, `.blemesh` script language, and safety limits as the CLI. The
 interface is in Finnish and follows the system dark theme on Android 10 and
-newer; the Appearance (Ulkoasu) option switches the dark theme to pure black
-for AMOLED screens.
+newer; **Asetukset** (the slider icon on the home screen) holds the mesh name
+and password and can switch the dark theme to pure black for AMOLED screens.
 
-Tap **Nimeä valo…** to give the selected light a name such as `Olohuone`; the
-picker then shows the name next to the address. Names start with a letter or
-digit and may contain A–Z, digits, spaces, `_` and `-` (up to 32 characters,
-case-insensitive). A light and a group cannot share a name.
+The home screen, **Valot**, shows groups and lights as cards. On first start
+the app scans for 8 seconds once Bluetooth is on and the app has the Bluetooth
+permission, which a banner asks for while it is missing; the search icon scans
+again. Each card has **Päälle** and **Pois** buttons that send at once, and
+shows the connection and what this session sent last, with whether the write
+was acknowledged. The lights cannot report their state, so no screen claims
+that a light is on or shows a colour. The app remembers the last light used and
+connects to it ahead of time. That one connection moves to whichever light you
+send to next, and the card shows **Yhdistetään…** while it does.
 
-**Kohde** chooses where commands go: the selected light (the default) or a
-group. Create a group with **Uusi ryhmä…** and tick the lights you have scanned
-or named. With a group selected, the on/off, colour, white, script and scene
-controls run once for the whole group: each command is written to every member
-before the next command or wait, so members stay in step. A member that cannot
-be reached, or whose write is interrupted, is reported in the status area and
-receives no further commands; the others continue. "Written" means Android
-received a GATT acknowledgement, not that the light was seen to change.
+Tap a card to open the light's or group's own screen: **Päälle** and **Pois**,
+**Väri** (a colour wheel) or **Valkoinen** (neutral white, the same white-LED
+command as the CLI's `white`), brightness, scenes, and actions. A colour is
+sent when you lift your finger from the wheel and the brightness when you
+release the slider. **Katkaise yhteys** in the ⋮ menu closes the app's
+connections without changing the lights.
 
-A scene is a named `.blemesh` script. **Tallenna kohtaus…** saves the current
-colour and brightness, neutral white and brightness, on, off, or the editor's
-script; the script is validated before it is saved. Tap a scene to apply it to
-the current target; long-press it to rename, delete, or open it in the editor.
+Tap **Nimeä valo…** on a light's screen to give it a name such as `Olohuone`.
+Names start with a letter or digit and may contain A–Z, digits, spaces, `_` and
+`-` (up to 32 characters, case-insensitive). A light and a group cannot share a
+name.
+
+Create a group with **Uusi ryhmä…** on the home screen and tick the lights you
+have scanned or named; **Muokkaa ryhmää…** and **Poista ryhmä…** are on the
+group's screen. Commands, scripts and scenes for a group run once for the whole
+group: each command is written to every member before the next command or wait,
+so members stay in step. A member that cannot be reached, or whose write is
+interrupted, is reported at the bottom of the screen and receives no further
+commands; the others continue. "Written" means Android received a GATT
+acknowledgement, not that the light was seen to change.
+
+A scene is a named `.blemesh` script. On a light's or group's screen, the
+**Tallenna** chip after the scenes saves the current colour and brightness,
+neutral white and brightness, on, off, or the editor's script; the editor's
+**Tallenna kohtauksena…** saves its script too. The script is validated before
+it is saved. Tap a scene to apply it; long-press it to rename, delete, or open
+it in the editor.
 
 Names, groups and scenes are stored only in the app's private storage, are
 excluded from backups, and never contain the mesh name or password. All group
@@ -422,38 +437,54 @@ The CLI and the app keep separate name and scene stores. The app opens one
 connection per member; that worked on a phone with two lights, whereas the CLI
 relays through one connection.
 
-The **Ajastin** section schedules a delayed command for the selected light or
-group: Päälle, Pois, a saved scene, or a Himmennys (a brightness fade that ends
-with the light switched off, or at a chosen percentage). Enter the delay as
-`30s`, `20m`, `2h` or `1h30m` (1 second to 24 hours). A fade needs a colour
-source because lights cannot report their current state: the colour wheel's
-selection or neutral white. The generated fade matches the CLI's `fade`, step
-for step.
+**Automaatiot**, at the bottom of the home screen, holds the timers and the
+scripts. **Oma skripti** opens the script editor with your own script, and the
+two bundled examples and **Avaa tiedosto…** (a text file of up to 262,144
+characters) open in it too; the editor asks before replacing a script of your
+own. Choose a light or group and tap **Aja skripti**: the whole script is
+validated before the first command is sent. A running script or scene is shown
+at the bottom of every screen with **Pysäytä**. It keeps running while you move
+between screens and stops when you close the app's last screen; scripts are not
+kept running in the background, so use a timer for that.
 
-**Auringonnousu** is a wake-up ramp like the CLI's `sunrise`: enter a wake time
-as 24-hour `HH:MM` and an optional length (1 minute to 6 hours, default 30
-minutes). The ramp ends at the next occurrence of that time, so the delay field
-is not used. If less time than the length remains, the ramp is shortened; with
-under a minute left it is refused. The light stays on at warm white afterwards.
-The program matches the CLI's `sunrise` exactly (checked against shared test
+**Uusi ajastin** in Automaatiot, or **Ajasta…** on a light's or group's screen,
+schedules a command: **Päälle**, **Pois**, a saved **Kohtaus**, or a
+**Himmennys** (a brightness fade that ends with the light switched off, or at a
+chosen percentage). Pick a delay of 15 or 30 minutes, 1 or 2 hours, or choose
+**Muu…** and enter it as `30s`, `20m`, `2h` or `1h30m` (1 second to 24 hours);
+a fade's length is picked the same way. A fade needs a colour source because
+lights cannot report their current state: a colour picked with the wheel, or
+neutral white. The generated fade matches the CLI's `fade`, step for step.
+
+**Auringonnousu** is a wake-up ramp like the CLI's `sunrise`: pick the wake time
+and a length of 15, 30 (the default), 45 or 60 minutes, or 1 minute to 6 hours
+with **Muu…**. The ramp ends at the next occurrence of that time, so it has no
+delay. If less time than the length remains, the ramp is shortened; with under
+a minute left it is refused. The light stays on at warm white afterwards. The
+program matches the CLI's `sunrise` exactly (checked against shared test
 vectors). Keep a backup alarm: it is lost if the phone restarts or the app is
 force-stopped.
 
-Timers run in a foreground service, so they continue with the app closed and the
-screen off. The ongoing notification shows the number of active timers and a
-**Peruuta kaikki** action; each finished timer posts a result notification,
-including the first error when something failed. Like the CLI, an unattended run
-skips a failed step and still tries the later ones, and retries the final `off`
-up to three times. A result of done means the lights accepted the writes; the
-app does not confirm the physical state.
+Automaatiot shows each timer as a card with its state (odottaa, käynnissä,
+valmis, osittain, epäonnistui or peruttu), its progress while it runs, and
+**Peruuta** while it is active; **Tyhjennä valmiit** removes the finished ones.
+Timers run in a foreground service, so they continue with the app closed and
+the screen off. The ongoing notification shows the number of active timers and
+a **Peruuta kaikki** action; each finished timer posts a result notification,
+including the first error when something failed. Tapping a notification opens
+Automaatiot. Like the CLI, an unattended run skips a failed step and still
+tries the later ones, and retries the final `off` up to three times. A result
+of done means the lights accepted the writes; the app does not confirm the
+physical state.
 
 Timers are kept in memory only: they are lost if the phone restarts or the app
 is force-stopped. A light accepts one Bluetooth connection at a time, so while a
-timer targets a light the app releases its own connection to it and does not
-reconnect until the timer has finished. Commands sent by hand to that light in
-the meantime may interfere with the timer. Timers were checked with the screen
-off and with the phone forced into deep idle while on USB power; a long wait on
-battery, where the CPU can truly suspend, may fire late.
+timer targets a light the app releases its own connection to it, does not
+reconnect until the timer has finished, and marks the light's card as in use by
+a timer. Commands sent by hand to that light in the meantime may interfere with
+the timer. Timers were checked with the screen off and with the phone forced
+into deep idle while on USB power; a long wait on battery, where the CPU can
+truly suspend, may fire late.
 
 The app needs Android 8.0 or newer with Bluetooth LE. Android 12 and newer ask
 for the Nearby devices permission; older versions ask for location instead,
@@ -470,8 +501,8 @@ phone from the repository's Releases page and open it.
 
 Android only updates an installed app with a build signed by the same key. If
 a build signed with a different key is installed, such as a local debug build,
-uninstall it first. That also clears its remembered light, mesh credentials,
-and script.
+uninstall it first. That also clears its remembered lights, names, groups,
+scenes, mesh credentials, and script.
 
 ## How it works
 

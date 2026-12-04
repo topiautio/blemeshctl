@@ -8,4 +8,10 @@
     <color name="text_secondary">#49655a</color>
     <color name="warning_text">#6b3f24</color>
     <color name="accent">#006c4c</color>
+    <!-- Cards, buttons and outlines of the screens; text on them keeps 4.5:1. -->
+    <color name="card_background">#ffffff</color>
+    <color name="control_background">#eef4f0</color>
+    <color name="outline">#c3d6cc</color>
+    <color name="on_accent">#ffffff</color>
+    <color name="destructive">#ba1a1a</color>
 </resources>

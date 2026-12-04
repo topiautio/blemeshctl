@@ -50,6 +50,22 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <activity
+            android:name=".ui.TargetActivity"
+            android:exported="false" />
+        <activity
+            android:name=".ui.AutomationsActivity"
+            android:exported="false" />
+        <activity
+            android:name=".ui.TimerActivity"
+            android:exported="false" />
+        <activity
+            android:name=".ui.ScriptActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+        <activity
+            android:name=".ui.SettingsActivity"
+            android:exported="false" />
         <service
             android:name=".timer.TimerService"
             android:exported="false"

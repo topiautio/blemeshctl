@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- One timer in Automaatiot. AutomationsActivity fills it from the timer's record. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    style="@style/Widget.BleMeshCtl.Card"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_marginBottom="8dp"
+    android:padding="16dp">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <ImageView
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:background="@drawable/bg_icon_box"
+            android:importantForAccessibility="no"
+            android:scaleType="center"
+            android:src="@drawable/ic_clock"
+            android:tint="@color/accent" />
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="12dp"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/timerTitle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:textAppearance="@style/TextAppearance.BleMeshCtl.CardTitle" />
+
+            <TextView
+                android:id="@+id/timerMeta"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:textAppearance="@style/TextAppearance.BleMeshCtl.Caption" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/timerBadge"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:background="@drawable/bg_badge"
+            android:paddingStart="10dp"
+            android:paddingTop="3dp"
+            android:paddingEnd="10dp"
+            android:paddingBottom="3dp"
+            android:textAppearance="@style/TextAppearance.BleMeshCtl.Badge" />
+    </LinearLayout>
+
+    <ProgressBar
+        android:id="@+id/timerProgress"
+        style="@style/Widget.BleMeshCtl.ProgressBar"
+        android:layout_width="match_parent"
+        android:layout_height="6dp"
+        android:layout_marginTop="12dp"
+        android:importantForAccessibility="no"
+        android:max="100"
+        android:visibility="gone" />
+
+    <TextView
+        android:id="@+id/timerDetail"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:textAppearance="@style/TextAppearance.BleMeshCtl.Caption"
+        android:visibility="gone" />
+
+    <Button
+        android:id="@+id/timerCancel"
+        style="@style/Widget.BleMeshCtl.Button.Destructive"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:text="@string/cancel"
+        android:visibility="gone" />
+</LinearLayout>

@@ -1,4 +1,4 @@
-package io.github.topiautio.blemeshctl
+package io.github.topiautio.blemeshctl.ui
 
 import java.io.File
 import javax.xml.parsers.DocumentBuilderFactory
@@ -7,11 +7,11 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.w3c.dom.Element
 
-class MainLayoutTests {
+class ScriptLayoutTests {
     @Test
     fun scriptEditorAcceptsLineBreaks() {
         val layout = DocumentBuilderFactory.newInstance().newDocumentBuilder()
-            .parse(File("src/main/res/layout/activity_main.xml"))
+            .parse(File("src/main/res/layout/activity_script.xml"))
         val editTexts = layout.getElementsByTagName("EditText")
         val editors = (0 until editTexts.length)
             .map { editTexts.item(it) as Element }
