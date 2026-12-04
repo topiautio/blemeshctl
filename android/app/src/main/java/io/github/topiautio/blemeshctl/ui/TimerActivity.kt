@@ -95,7 +95,6 @@ class TimerActivity : BaseActivity() {
             TimerPresets.SUNRISE,
             TimerPresets.DEFAULT_SUNRISE,
         )
-        fadeWhiteRadio.text = getString(R.string.timer_fade_white_option, TelinkProtocol.WHITE_NEUTRAL_KELVIN)
         fadeRgb = runCatching { TelinkProtocol.parseRgb(controller.settings.colour) }
             .getOrElse { TelinkProtocol.parseRgb(SharedPreferencesControlStore.DEFAULT_COLOUR) }
             .let { (it.red shl 16) or (it.green shl 8) or it.blue }

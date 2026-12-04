@@ -14,7 +14,7 @@ import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from .protocol import WHITE_NEUTRAL_KELVIN, parse_rgb
+from .protocol import parse_rgb
 from .script import ScriptStep, parse_script
 
 LIGHTS_FILE = "lights.json"
@@ -359,12 +359,12 @@ def scene_text(
     on: bool = False,
     off: bool = False,
     color: str | None = None,
-    white: int | None = None,
+    white: bool = False,
     brightness: int | None = None,
 ) -> str:
     """Return one-instruction scene text in the existing script syntax."""
 
-    if sum((on, off, color is not None, white is not None)) != 1:
+    if sum((on, off, color is not None, white)) != 1:
         raise ConfigError("choose exactly one of --on, --off, --color, or --white")
     if on or off:
         if brightness is not None:
@@ -374,5 +374,4 @@ def scene_text(
     if color is not None:
         red, green, blue = parse_rgb(color)
         return f"color {red:02x}{green:02x}{blue:02x} {level}\n"
-    kelvin = WHITE_NEUTRAL_KELVIN if white is None else white
-    return f"white {kelvin}K {level}\n"
+    return f"white {level}\n"

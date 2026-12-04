@@ -166,11 +166,11 @@ def _check_brightness(name: str, value: int) -> None:
 
 
 def fade_description(
-    *, color: str | None, white: int | None, start: int, end: int | None, over_seconds: int
+    *, color: str | None, white: bool, start: int, end: int | None, over_seconds: int
 ) -> str:
     """Return the short description shown by ``timers``."""
 
-    subject = parse_rgb_label(color) if color is not None else f"white {white}K"
+    subject = parse_rgb_label(color) if color is not None else "white"
     target = "off" if end is None else str(end)
     return f"fade {subject} {start}->{target} over {format_duration(over_seconds)}"
 
@@ -181,7 +181,7 @@ def parse_rgb_label(color: str) -> str:
 
 
 def fade_program_text(
-    *, color: str | None, white: int | None, start: int, end: int | None, over_seconds: int
+    *, color: str | None, white: bool, start: int, end: int | None, over_seconds: int
 ) -> str:
     """Generate a fade as ``.blemesh`` text using only existing instructions.
 
@@ -191,12 +191,12 @@ def fade_program_text(
     lights cannot report their current state.
     """
 
-    if color is None and white is None:
+    if color is None and not white:
         raise TimerError(
-            "fade needs --color RGB or --white [KELVIN]: lights cannot report their current "
+            "fade needs --color RGB or --white: lights cannot report their current "
             "state (issue #21), so blemeshctl cannot know which colour to dim"
         )
-    if color is not None and white is not None:
+    if color is not None and white:
         raise TimerError("choose either --color or --white for a fade, not both")
     _check_brightness("--from", start)
     if end is not None:
@@ -210,7 +210,7 @@ def fade_program_text(
     else:
         levels = [int(start + (target - start) * index / (steps - 1) + 0.5) for index in range(steps)]
 
-    subject = f"color {parse_rgb_label(color)}" if color is not None else f"white {white}K"
+    subject = f"color {parse_rgb_label(color)}" if color is not None else "white"
     description = fade_description(
         color=color, white=white, start=start, end=end, over_seconds=over_seconds
     )
@@ -293,7 +293,7 @@ def sunrise_program_text(over_seconds: int, *, description: str | None = None) -
     """Generate a sunrise ramp as ``.blemesh`` text using only existing instructions.
 
     Only RGB ``color`` commands are used (a ``color`` turns a light that is off on
-    by itself, and the white channel's temperature is not trustworthy). The ramp
+    by itself, and the white LEDs have no warm tint on the tested strip). The ramp
     has at most :data:`SUNRISE_MAX_INTERVALS` + 1 steps, at least
     :data:`SUNRISE_MIN_STEP_SECONDS` apart, and the last step is the final
     keyframe at the end of the ramp. A step identical to its predecessor is

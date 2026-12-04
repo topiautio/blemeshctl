@@ -10,15 +10,12 @@ class TelinkProtocolException(message: String) : IllegalArgumentException(messag
 
 data class Rgb(val red: Int, val green: Int, val blue: Int)
 
-/** Warm and cold white LED levels, each from 0 through 255. */
-data class WhiteChannels(val warm: Int, val cold: Int)
-
 /**
  * Fields of a decrypted `0xDB` status reply.
  *
  * Only fields that followed known commands on a real light are named: brightness (byte 10, zero
- * while off), red/green/blue (bytes 11-13), and white (byte 15, which followed the cold white
- * channel). The warm white channel is not reported.
+ * while off), red/green/blue (bytes 11-13), and white (byte 15, the light's one visible white
+ * channel). Byte 14 echoes the warm white byte, which produced no light on the tested strip.
  */
 data class LightStatus(
     val source: Int,
@@ -87,10 +84,6 @@ object TelinkProtocol {
     const val COMMAND_STATUS_QUERY = 0xDA
     const val COMMAND_STATUS_REPORT = 0xDB
     const val COMMAND_ONLINE_STATUS_REPORT = 0xDC
-
-    const val WHITE_WARMEST_KELVIN = 2700
-    const val WHITE_NEUTRAL_KELVIN = 4600
-    const val WHITE_COOLEST_KELVIN = 6500
 
     const val SERVICE_UUID = "00010203-0405-0607-0809-0a0b0c0d1910"
     const val PAIR_UUID = "00010203-0405-0607-0809-0a0b0c0d1914"
@@ -389,37 +382,17 @@ object TelinkProtocol {
     }
 
     /**
-     * Return the warm and cold white LED levels for a temperature in kelvin.
-     *
-     * Both channels are at full at 4600 K. Warmer temperatures dim the cold channel and cooler
-     * ones dim the warm channel, each reaching zero at 2700 K or 6500 K.
-     */
-    fun whiteChannels(temperature: Int): WhiteChannels {
-        if (temperature !in WHITE_WARMEST_KELVIN..WHITE_COOLEST_KELVIN) {
-            throw TelinkProtocolException(
-                "colour temperature must be from $WHITE_WARMEST_KELVIN K through $WHITE_COOLEST_KELVIN K",
-            )
-        }
-        if (temperature > WHITE_NEUTRAL_KELVIN) {
-            val span = WHITE_COOLEST_KELVIN - WHITE_NEUTRAL_KELVIN
-            return WhiteChannels((WHITE_COOLEST_KELVIN - temperature) * 255 / span, 255)
-        }
-        val span = WHITE_NEUTRAL_KELVIN - WHITE_WARMEST_KELVIN
-        return WhiteChannels(255, (temperature - WHITE_WARMEST_KELVIN) * 255 / span)
-    }
-
-    /**
      * Build the white-LED parameter payload used by opcode `0xF1`.
      *
-     * The RGB channels are zero, and bytes 4 and 5 drive the warm and cold white LEDs. This is
-     * the layout telinkpp documents for Briloner Control lights.
+     * The RGB channels are zero and byte 5 drives the white LEDs at full. telinkpp documents
+     * byte 4 as warm white, but on the tested strip it produced no light, and a payload with RGB
+     * and byte 5 all zero was ignored, so it is left at zero (docs/state-readback.md).
      */
-    fun whiteParameters(temperature: Int, brightness: Int): ByteArray {
+    fun whiteParameters(brightness: Int): ByteArray {
         if (brightness !in 1..100) {
             throw TelinkProtocolException("brightness must be from 1 through 100")
         }
-        val channels = whiteChannels(temperature)
-        return byteArrayOf(brightness.toByte(), 0, 0, 0, channels.warm.toByte(), channels.cold.toByte(), 0, 0)
+        return byteArrayOf(brightness.toByte(), 0, 0, 0, 0, 0xFF.toByte(), 0, 0)
     }
 
     /** Return a random non-zero 24-bit command sequence number. */

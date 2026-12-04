@@ -58,7 +58,7 @@
     <string name="timer_desc_off">Pois</string>
     <string name="timer_desc_scene">Kohtaus \'%1$s\'</string>
     <string name="timer_desc_fade_colour">Himmennys #%1$s %2$d %% → %3$s, %4$s</string>
-    <string name="timer_desc_fade_white">Himmennys valkoinen %1$d K, %2$d %% → %3$s, %4$s</string>
+    <string name="timer_desc_fade_white">Himmennys valkoinen, %1$d %% → %2$s, %3$s</string>
     <string name="timer_error_empty">Anna arvo, esim. 30m.</string>
     <string name="timer_error_invalid">Virheellinen kesto. Käytä muotoa 30s, 20m, 2h tai 1h30m.</string>
     <string name="timer_error_too_short">Kesto on liian lyhyt: vähintään 1 s.</string>
@@ -160,7 +160,7 @@
     <string name="mode_white">Valkoinen</string>
     <string name="colour_wheel_hint">Keskellä väri on valkoinen, reunalla voimakkain. Väri lähetetään, kun nostat sormen.</string>
     <string name="colour_hex">#%1$s</string>
-    <string name="white_hint">Valkoinen käyttää valon omia valkoisia ledejä (%1$d K).</string>
+    <string name="white_hint">Valkoinen käyttää valon omia valkoisia ledejä.</string>
     <string name="brightness_hint">Kirkkaus lähetetään, kun päästät irti.</string>
     <string name="actions_heading">Toiminnot</string>
     <string name="edit_group_members">Muokkaa ryhmää…</string>
@@ -211,7 +211,7 @@
     <string name="duration_custom">Muu…</string>
     <string name="timer_fade_colour_label">Väri</string>
     <string name="timer_fade_colour_option">Väri</string>
-    <string name="timer_fade_white_option">Valkoinen %1$d K</string>
+    <string name="timer_fade_white_option">Valkoinen</string>
     <string name="change_colour">Vaihda…</string>
     <string name="change_colour_description">Vaihda himmennyksen väri</string>
     <string name="timer_fade_colour_title">Himmennyksen väri</string>
@@ -258,7 +258,7 @@
     <string name="delete_group_message">Valot ja niiden nimet säilyvät. Valoihin ei lähetetä mitään.</string>
     <string name="save_scene_title">Tallenna kohtaus</string>
     <string name="scene_option_colour">Väri #%1$s, kirkkaus %2$d %%</string>
-    <string name="scene_option_white">Valkoinen %1$d K, kirkkaus %2$d %%</string>
+    <string name="scene_option_white">Valkoinen, kirkkaus %1$d %%</string>
     <string name="scene_option_script">Skriptieditorin skripti</string>
     <string name="scene_title">Kohtaus \'%1$s\'</string>
     <string name="scene_apply">Käytä</string>

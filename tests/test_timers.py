@@ -154,7 +154,7 @@ class FadeTests(unittest.TestCase):
         return [int(line.split()[-1]) for line in text.splitlines() if line.startswith(("color", "white"))]
 
     def test_default_fade_dims_to_one_then_off_with_one_step_per_level(self) -> None:
-        text = timers.fade_program_text(color="ff8800", white=None, start=100, end=None, over_seconds=1200)
+        text = timers.fade_program_text(color="ff8800", white=False, start=100, end=None, over_seconds=1200)
         levels = self.levels(text)
         self.assertEqual(levels, list(range(100, 0, -1)))
         self.assertEqual(text.splitlines()[-1], "off")
@@ -163,54 +163,54 @@ class FadeTests(unittest.TestCase):
         self.assertEqual(sum(isinstance(step, LightCommand) for step in program), 101)
 
     def test_short_fade_has_at_most_one_step_per_two_seconds(self) -> None:
-        text = timers.fade_program_text(color="ff8800", white=None, start=100, end=None, over_seconds=20)
+        text = timers.fade_program_text(color="ff8800", white=False, start=100, end=None, over_seconds=20)
         self.assertEqual(len(self.levels(text)), 10)
         waits = [float(line.split()[1].rstrip("s")) for line in text.splitlines() if line.startswith("wait")]
         self.assertTrue(all(wait >= timers.MIN_FADE_STEP_SECONDS for wait in waits))
         self.assertAlmostEqual(sum(waits), 20.0)
 
     def test_brightness_is_monotonic_with_exact_endpoints(self) -> None:
-        text = timers.fade_program_text(color="00ff00", white=None, start=80, end=20, over_seconds=60)
+        text = timers.fade_program_text(color="00ff00", white=False, start=80, end=20, over_seconds=60)
         levels = self.levels(text)
         self.assertEqual((levels[0], levels[-1]), (80, 20))
         self.assertEqual(levels, sorted(levels, reverse=True))
         self.assertNotIn("off", text.splitlines())
         # Brightening works the same way.
-        up = self.levels(timers.fade_program_text(color="00ff00", white=None, start=10, end=90, over_seconds=60))
+        up = self.levels(timers.fade_program_text(color="00ff00", white=False, start=10, end=90, over_seconds=60))
         self.assertEqual(up, sorted(up))
         self.assertEqual((up[0], up[-1]), (10, 90))
 
     def test_white_fade_uses_the_white_instruction(self) -> None:
-        text = timers.fade_program_text(color=None, white=2700, start=50, end=None, over_seconds=100)
-        self.assertIn("white 2700K 50", text)
+        text = timers.fade_program_text(color=None, white=True, start=50, end=None, over_seconds=100)
+        self.assertIn("white 50", text)
         self.assertNotIn("color", text.replace("# fade", ""))
         parse_script(text, "fade")
 
     def test_one_step_edge_cases(self) -> None:
-        text = timers.fade_program_text(color="ff0000", white=None, start=100, end=None, over_seconds=1)
+        text = timers.fade_program_text(color="ff0000", white=False, start=100, end=None, over_seconds=1)
         self.assertEqual(text.splitlines()[1:], ["color ff0000 1", "wait 1s", "off"])
-        same = timers.fade_program_text(color="ff0000", white=None, start=40, end=40, over_seconds=60)
+        same = timers.fade_program_text(color="ff0000", white=False, start=40, end=40, over_seconds=60)
         self.assertEqual(self.levels(same), [40])
         parse_script(same, "fade")
 
     def test_missing_colour_explains_that_lights_cannot_report_state(self) -> None:
         with self.assertRaisesRegex(timers.TimerError, "cannot report their current state"):
-            timers.fade_program_text(color=None, white=None, start=100, end=None, over_seconds=60)
+            timers.fade_program_text(color=None, white=False, start=100, end=None, over_seconds=60)
 
     def test_invalid_brightness_and_colour_are_rejected(self) -> None:
         for kwargs in ({"start": 0}, {"start": 101}, {"end": 0}, {"end": 101}):
             with self.subTest(kwargs=kwargs), self.assertRaises(timers.TimerError):
                 timers.fade_program_text(
-                    **{"color": "ff0000", "white": None, "start": 100, "end": None, "over_seconds": 60, **kwargs}
+                    **{"color": "ff0000", "white": False, "start": 100, "end": None, "over_seconds": 60, **kwargs}
                 )
         with self.assertRaises(Exception):
             parse_script(
-                timers.fade_program_text(color="zzzzzz", white=None, start=100, end=None, over_seconds=60), "fade"
+                timers.fade_program_text(color="zzzzzz", white=False, start=100, end=None, over_seconds=60), "fade"
             )
 
     def test_description(self) -> None:
         self.assertEqual(
-            timers.fade_description(color="FF8800", white=None, start=100, end=None, over_seconds=1200),
+            timers.fade_description(color="FF8800", white=False, start=100, end=None, over_seconds=1200),
             "fade ff8800 100->off over 20m",
         )
 
@@ -606,7 +606,7 @@ class CliSchedulingTests(SchedulingTestCase):
         cases = {
             "on": (["on"], "on", "on\n"),
             "color": (["color", "FF8800", "--brightness", "40"], "color ff8800 40", "color ff8800 40\n"),
-            "white": (["white", "--temperature", "2700"], "white 2700K 100", "white 2700K 100\n"),
+            "white": (["white", "--brightness", "60"], "white 60", "white 60\n"),
             "script": (["script", str(script)], "script x.blemesh", script.read_text()),
             "scene": (["scene", "apply", "night"], "scene night", "off\n"),
         }
@@ -662,7 +662,7 @@ class CliSchedulingTests(SchedulingTestCase):
         self.assertEqual(self.spawned, [])
         self.assertGreaterEqual(self.daemon.await_count, 5)
         self.assertEqual(sleep.await_count, self.daemon.await_count - 1)
-        self.assertIn("white 4600 K, brightness 50", output)
+        self.assertIn("white, brightness 50", output)
 
     def test_commands_without_in_do_not_touch_timers(self) -> None:
         result, _, _ = self.run_cli(["on", "--address", DESK])

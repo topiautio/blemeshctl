@@ -243,6 +243,7 @@
                         android:layout_height="wrap_content"
                         android:layout_marginTop="4dp"
                         android:minHeight="48dp"
+                        android:text="@string/timer_fade_white_option"
                         android:textAppearance="@style/TextAppearance.BleMeshCtl" />
                 </RadioGroup>
 

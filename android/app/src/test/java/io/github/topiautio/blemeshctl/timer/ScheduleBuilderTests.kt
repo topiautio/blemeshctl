@@ -1,6 +1,5 @@
 package io.github.topiautio.blemeshctl.timer
 
-import io.github.topiautio.blemeshctl.protocol.TelinkProtocol
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -92,7 +91,7 @@ class ScheduleBuilderTests {
     @Test
     fun fadeFromTheWheelColourMatchesTheCoreProgram() {
         val plan = ready(fade(duration = "20m", from = "80", to = "10"))
-        assertEquals(FadeProgram.text("ff8800", null, 80, 10, 1200), plan.programText)
+        assertEquals(FadeProgram.text("ff8800", false, 80, 10, 1200), plan.programText)
         assertEquals(
             TimerSummary(TimerAction.FADE, colourHex = "ff8800", from = 80, to = 10, fadeSeconds = 1200),
             plan.summary,
@@ -102,7 +101,7 @@ class ScheduleBuilderTests {
     @Test
     fun fadeDefaultsToStartingAtFullBrightnessAndEndingOff() {
         val plan = ready(fade())
-        assertEquals(FadeProgram.text("ff8800", null, 100, null, 1200), plan.programText)
+        assertEquals(FadeProgram.text("ff8800", false, 100, null, 1200), plan.programText)
         assertEquals(100, plan.summary.from)
         assertEquals(null, plan.summary.to)
         assertTrue(plan.programText.trimEnd().endsWith("off"))
@@ -111,8 +110,8 @@ class ScheduleBuilderTests {
     @Test
     fun whiteFadeUsesTheNeutralWhiteAndIgnoresTheWheel() {
         val plan = ready(fade(colour = FadeColour.WHITE, wheel = null))
-        assertEquals(FadeProgram.text(null, TelinkProtocol.WHITE_NEUTRAL_KELVIN, 100, null, 1200), plan.programText)
-        assertEquals(TelinkProtocol.WHITE_NEUTRAL_KELVIN, plan.summary.whiteKelvin)
+        assertEquals(FadeProgram.text(null, true, 100, null, 1200), plan.programText)
+        assertEquals(true, plan.summary.white)
         assertEquals(null, plan.summary.colourHex)
     }
 

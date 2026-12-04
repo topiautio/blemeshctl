@@ -31,19 +31,19 @@ class FadeProgramTests {
 
     @Test
     fun defaultFadeStepsAreBoundedByLevelsAndTwoSeconds() {
-        val text = FadeProgram.text("ff8800", null, to = null, overSeconds = 20)
+        val text = FadeProgram.text("ff8800", false, to = null, overSeconds = 20)
         assertEquals(10, text.lines().count { it.startsWith("color") })
-        val long = FadeProgram.text("ff8800", null, to = null, overSeconds = 1200)
+        val long = FadeProgram.text("ff8800", false, to = null, overSeconds = 1200)
         assertEquals(100, long.lines().count { it == "wait 12s" })
         assertEquals("off", long.trimEnd().lines().last())
     }
 
     @Test
     fun explainsThatLightsCannotReportState() {
-        val message = errorOf { FadeProgram.text(null, null, 100, null, 60) }
+        val message = errorOf { FadeProgram.text(null, false, 100, null, 60) }
         assertTrue(message, message.contains("cannot report their current state"))
         assertEquals(
-            "fade needs --color RGB or --white [KELVIN]: lights cannot report their current state (issue #21), " +
+            "fade needs --color RGB or --white: lights cannot report their current state (issue #21), " +
                 "so blemeshctl cannot know which colour to dim",
             message,
         )
@@ -51,12 +51,12 @@ class FadeProgramTests {
 
     @Test
     fun rejectsInvalidRequests() {
-        assertEquals("choose either --color or --white for a fade, not both", errorOf { FadeProgram.text("ff0000", 2700, 100, null, 60) })
-        assertEquals("--from brightness must be from 1 through 100", errorOf { FadeProgram.text("ff0000", null, 0, null, 60) })
-        assertEquals("--from brightness must be from 1 through 100", errorOf { FadeProgram.text("ff0000", null, 101, null, 60) })
-        assertEquals("--to brightness must be from 1 through 100", errorOf { FadeProgram.text("ff0000", null, 100, 0, 60) })
-        assertEquals("--over must be at least 1s", errorOf { FadeProgram.text("ff0000", null, 100, null, 0) })
-        errorOf { FadeProgram.text("zzzzzz", null, 100, null, 60) }
+        assertEquals("choose either --color or --white for a fade, not both", errorOf { FadeProgram.text("ff0000", true, 100, null, 60) })
+        assertEquals("--from brightness must be from 1 through 100", errorOf { FadeProgram.text("ff0000", false, 0, null, 60) })
+        assertEquals("--from brightness must be from 1 through 100", errorOf { FadeProgram.text("ff0000", false, 101, null, 60) })
+        assertEquals("--to brightness must be from 1 through 100", errorOf { FadeProgram.text("ff0000", false, 100, 0, 60) })
+        assertEquals("--over must be at least 1s", errorOf { FadeProgram.text("ff0000", false, 100, null, 0) })
+        errorOf { FadeProgram.text("zzzzzz", false, 100, null, 60) }
     }
 
     private fun errorOf(block: () -> Unit): String {

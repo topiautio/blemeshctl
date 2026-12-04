@@ -21,26 +21,26 @@ object FadeProgram {
     const val MIN_FADE_STEP_SECONDS = 2
 
     /** Return the short description shown in the timer list, such as `fade ff8800 100->off over 20m`. */
-    fun description(color: String?, whiteKelvin: Int?, from: Int, to: Int?, overSeconds: Int): String {
-        val subject = if (color != null) rgbLabel(color) else "white ${whiteKelvin}K"
+    fun description(color: String?, white: Boolean, from: Int, to: Int?, overSeconds: Int): String {
+        val subject = if (color != null) rgbLabel(color) else "white"
         val target = if (to == null) "off" else to.toString()
         return "fade $subject $from->$target over ${TimerDuration.format(overSeconds.toLong())}"
     }
 
     fun text(
         color: String?,
-        whiteKelvin: Int?,
+        white: Boolean,
         from: Int = 100,
         to: Int?,
         overSeconds: Int,
     ): String {
-        if (color == null && whiteKelvin == null) {
+        if (color == null && !white) {
             throw TimerException(
-                "fade needs --color RGB or --white [KELVIN]: lights cannot report their current " +
+                "fade needs --color RGB or --white: lights cannot report their current " +
                     "state (issue #21), so blemeshctl cannot know which colour to dim",
             )
         }
-        if (color != null && whiteKelvin != null) {
+        if (color != null && white) {
             throw TimerException("choose either --color or --white for a fade, not both")
         }
         checkBrightness("--from", from)
@@ -55,8 +55,8 @@ object FadeProgram {
             List(steps) { index -> (from + (target - from) * index.toDouble() / (steps - 1) + 0.5).toInt() }
         }
 
-        val subject = if (color != null) "color ${rgbLabel(color)}" else "white ${whiteKelvin}K"
-        val lines = mutableListOf("# ${description(color, whiteKelvin, from, to, overSeconds)}")
+        val subject = if (color != null) "color ${rgbLabel(color)}" else "white"
+        val lines = mutableListOf("# ${description(color, white, from, to, overSeconds)}")
         levels.forEachIndexed { index, level ->
             lines += "$subject $level"
             if (to == null) {
