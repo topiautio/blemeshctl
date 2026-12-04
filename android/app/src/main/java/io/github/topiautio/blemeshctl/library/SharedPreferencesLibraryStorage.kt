@@ -8,8 +8,8 @@ import android.content.Context
  * The file is excluded from cloud backup and device transfer like every other
  * preference file, and it never holds mesh credentials.
  */
-class SharedPreferencesLibraryStorage(context: Context) : LibraryStorage {
-    private val preferences = context.getSharedPreferences(FILE_NAME, Context.MODE_PRIVATE)
+class SharedPreferencesLibraryStorage(context: Context, fileName: String = FILE_NAME) : LibraryStorage {
+    private val preferences = context.getSharedPreferences(fileName, Context.MODE_PRIVATE)
 
     override fun load(): Map<String, String> =
         preferences.all.mapNotNull { (key, value) -> (value as? String)?.let { key to it } }.toMap()

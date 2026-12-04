@@ -14,6 +14,7 @@ import io.github.topiautio.blemeshctl.library.LightLibrary
 import io.github.topiautio.blemeshctl.library.LightNames
 import io.github.topiautio.blemeshctl.library.Scene
 import io.github.topiautio.blemeshctl.protocol.AdvertisementInfo
+import io.github.topiautio.blemeshctl.protocol.LightStatus
 import io.github.topiautio.blemeshctl.protocol.LoginRejectedException
 import io.github.topiautio.blemeshctl.protocol.TelinkProtocol
 import io.github.topiautio.blemeshctl.protocol.TelinkProtocolException
@@ -25,6 +26,7 @@ import io.github.topiautio.blemeshctl.timer.LightRef
 import io.github.topiautio.blemeshctl.timer.TextSource
 import io.github.topiautio.blemeshctl.timer.TimerPlan
 import io.github.topiautio.blemeshctl.timer.TimerRequest
+import io.github.topiautio.blemeshctl.timer.TimerRunner
 import io.github.topiautio.blemeshctl.timer.TimerSpec
 import io.github.topiautio.blemeshctl.timer.TimerTarget
 import io.github.topiautio.blemeshctl.timer.TimerTexts
@@ -93,6 +95,9 @@ class LightController(
     /** Signal strengths from advertisements; a connection from cached details carries none. */
     private val signals = LinkedHashMap<String, SignalReading>()
     private var lastError: ErrorRecord? = null
+
+    /** Counts [record] calls, so a quick action can tell whether its command ran at all. */
+    private var records = 0L
     private var lastUsed: String? = null
     private var operationJob: Job? = null
     private var programJob: Job? = null
@@ -537,6 +542,90 @@ class LightController(
         }
     }
 
+    // --- Quick actions ---------------------------------------------------------------------------
+
+    /** Suspend until no scan, command, script or scene is running. */
+    suspend fun awaitIdle() {
+        while (true) {
+            val job = listOfNotNull(operationJob, programJob).firstOrNull { it.isActive } ?: return
+            job.join()
+        }
+    }
+
+    /**
+     * Run a quick-settings tile's or widget's [action] to its end and say how it went.
+     *
+     * Work already running is never interrupted: the action is refused as busy instead. A scene
+     * must end by itself, since nobody watches a tile's run. Only a toggle reads the light, and
+     * its result carries what the light reported after the command, never what was sent.
+     */
+    suspend fun runQuickAction(action: QuickAction): QuickResult {
+        if (busy) return quickResult(QuickOutcome.BUSY, detail = null)
+        if (!bluetooth.isReady()) return quickResult(QuickOutcome.NOT_READY, detail = null)
+        val addresses = when (val target = action.target) {
+            is ControlTarget.Light -> setOf(target.address.uppercase(Locale.ROOT))
+            is ControlTarget.Group -> library.group(target.name)?.members?.toSet()
+                ?: return quickResult(QuickOutcome.MISSING, detail = null)
+        }
+        val locked = timers.lockedAddresses()
+        if (addresses.any { it in locked }) return quickResult(QuickOutcome.TIMER, detail = null)
+        return when (action) {
+            is QuickAction.Toggle -> quickToggle(action.target)
+            is QuickAction.Power -> {
+                val before = records
+                send(action.target, if (action.on) QuickCommand.On else QuickCommand.Off)
+                awaitIdle()
+                sentResult(action.target, before)
+            }
+            is QuickAction.ApplyScene -> {
+                val scene = library.scene(action.scene) ?: return quickResult(QuickOutcome.MISSING, detail = null)
+                val program = runCatching { library.program(scene) }.getOrNull()
+                if (program == null || TimerRunner.countCommands(program) == null) {
+                    return quickResult(QuickOutcome.MISSING, detail = null)
+                }
+                val before = records
+                runProgram(action.target, program, ProgramTexts.scene(scene.name))
+                awaitIdle()
+                sentResult(action.target, before)
+            }
+        }
+    }
+
+    private suspend fun quickToggle(target: ControlTarget.Light): QuickResult {
+        val address = target.address.uppercase(Locale.ROOT)
+        reported.remove(address)
+        readStatus(target)
+        awaitIdle()
+        // No report at all means the read itself failed; its error is in the status.
+        val before = reported[address] ?: return quickResult(QuickOutcome.FAILED)
+        val current = before.status ?: return quickResult(QuickOutcome.STATE_UNKNOWN)
+        val recorded = records
+        send(target, if (current.isOn) QuickCommand.Off else QuickCommand.On)
+        awaitIdle()
+        val written = sentResult(target, recorded)
+        if (written.outcome != QuickOutcome.DONE) return written
+        // Give the light a moment to apply the command before asking again.
+        delay(QUICK_CONFIRM_DELAY_MILLIS)
+        readStatus(target)
+        awaitIdle()
+        return quickResult(QuickOutcome.DONE, reported = reported[address]?.status)
+    }
+
+    private fun sentResult(target: ControlTarget, recordsBefore: Long): QuickResult {
+        val state = sent[target.key]
+        if (records == recordsBefore || state == null) return quickResult(QuickOutcome.FAILED)
+        return quickResult(
+            when (state.outcome) {
+                SentOutcome.ACKNOWLEDGED -> QuickOutcome.DONE
+                SentOutcome.PARTIAL -> QuickOutcome.PARTIAL
+                else -> QuickOutcome.FAILED
+            },
+        )
+    }
+
+    private fun quickResult(outcome: QuickOutcome, reported: LightStatus? = null, detail: String? = status?.text) =
+        QuickResult(outcome, reported, detail, clock())
+
     // --- Timers ----------------------------------------------------------------------------------
 
     /**
@@ -782,6 +871,7 @@ class LightController(
     }
 
     private fun record(target: ControlTarget, state: SentState) {
+        records++
         sent[target.key] = state
         // A later command may have changed the light, so its earlier report no longer holds.
         if (target is ControlTarget.Light) reported.remove(target.address.uppercase(Locale.ROOT))
@@ -966,6 +1056,9 @@ class LightController(
         /** Up to this many uncached group members may each scan for themselves. */
         const val MAX_INDIVIDUAL_MEMBER_SCANS = 3
         const val RETRY_MILLIS = 1_000L
+
+        /** Pause between a toggle's command and the read that checks it. */
+        const val QUICK_CONFIRM_DELAY_MILLIS = 500L
         const val WHITE_SWATCH = 0xFFFFFF
 
         fun hex(value: Int): String = value.toString(16).padStart(2, '0').lowercase(Locale.ROOT)

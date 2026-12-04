@@ -224,25 +224,35 @@ class SharedPreferencesControlStore(private val preferences: SharedPreferences) 
 }
 
 /**
- * Holds the one [LightController] that every screen shares.
+ * Holds the one [LightController] that every screen, and the quick-action service, shares.
  *
- * Screens attach in `onCreate` and detach in `onDestroy`. The controller, and with it every
- * connection and running script, ends when the last screen is destroyed for good; a screen
- * recreated after a configuration change keeps it.
+ * Screens attach in `onCreate` and detach in `onDestroy`; the quick-action service attaches for
+ * each tile or widget action. The controller, and with it every connection and running script,
+ * ends when the last holder detaches for good; a screen recreated after a configuration change
+ * keeps it. Call on the main thread.
  */
 object ControlHub {
     private var controller: LightController? = null
     private var scope: CoroutineScope? = null
     private var attached = 0
 
-    fun attach(activity: Activity): LightController {
+    /** The shared controller if a screen or the service holds it, without creating one. */
+    val current: LightController?
+        get() = controller
+
+    fun attach(activity: Activity): LightController = attach(activity as Context)
+
+    fun detach(activity: Activity) = detach(activity.isChangingConfigurations)
+
+    fun attach(context: Context): LightController {
         attached++
-        return controller ?: create(activity.applicationContext).also { controller = it }
+        return controller ?: create(context.applicationContext).also { controller = it }
     }
 
-    fun detach(activity: Activity) {
+    /** Let go of the controller; [keep] is true when the holder comes straight back. */
+    fun detach(keep: Boolean = false) {
         attached = (attached - 1).coerceAtLeast(0)
-        if (attached > 0 || activity.isChangingConfigurations) return
+        if (attached > 0 || keep) return
         controller?.shutdown()
         scope?.cancel()
         controller = null

@@ -1,12 +1,16 @@
 package io.github.topiautio.blemeshctl.ui
 
+import android.app.AlertDialog
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import android.view.View
+import android.widget.Button
 import android.widget.CheckBox
 import android.widget.EditText
 import io.github.topiautio.blemeshctl.R
+import io.github.topiautio.blemeshctl.control.ControlState
+import io.github.topiautio.blemeshctl.quick.QuickActionService
 
 /** Mesh credentials, the pure black theme, the way to diagnostics and the safety note. Nothing here talks to a light. */
 class SettingsActivity : BaseActivity() {
@@ -30,8 +34,38 @@ class SettingsActivity : BaseActivity() {
                 applyThemeIfChanged()
             }
         }
+        findViewById<View>(R.id.tileLightButton).setOnClickListener { chooseTileLight() }
         findViewById<View>(R.id.diagnosticsButton).setOnClickListener { startActivity(DiagnosticsActivity.intent(this)) }
         findViewById<View>(R.id.backButton).setOnClickListener { finish() }
+    }
+
+    override fun render(state: ControlState) {
+        super.render(state)
+        val address = QuickActionService.quickStore(this).tileAddress
+        findViewById<Button>(R.id.tileLightButton).text = getString(
+            R.string.settings_tile_light,
+            address?.let(controller::displayName) ?: getString(R.string.settings_tile_last_used),
+        )
+    }
+
+    /** Pick the light the quick-settings tile toggles; nothing is sent to it. */
+    private fun chooseTileLight() {
+        val store = QuickActionService.quickStore(this)
+        val lights = controller.state.lights
+        val choices = listOf<String?>(null) + lights.map { it.address }
+        val labels = choices.map { address ->
+            address?.let(controller::displayName) ?: getString(R.string.settings_tile_last_used)
+        }.toTypedArray()
+        AlertDialog.Builder(this)
+            .setTitle(R.string.settings_tile)
+            .setSingleChoiceItems(labels, choices.indexOf(store.tileAddress).coerceAtLeast(0)) { dialog, which ->
+                store.tileAddress = choices[which]
+                QuickActionService.refreshSurfaces(this)
+                render(controller.state)
+                dialog.dismiss()
+            }
+            .setNegativeButton(R.string.close, null)
+            .show()
     }
 
     override fun onPause() {

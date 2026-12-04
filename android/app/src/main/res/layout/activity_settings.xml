@@ -130,6 +130,32 @@
                 android:accessibilityHeading="true"
                 android:paddingStart="4dp"
                 android:paddingEnd="4dp"
+                android:text="@string/settings_tile"
+                android:textAppearance="@style/TextAppearance.BleMeshCtl.Section"
+                tools:targetApi="p" />
+
+            <Button
+                android:id="@+id/tileLightButton"
+                style="@style/Widget.BleMeshCtl.Button"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:paddingStart="4dp"
+                android:paddingEnd="4dp"
+                android:text="@string/settings_tile_help"
+                android:textAppearance="@style/TextAppearance.BleMeshCtl.Caption" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="24dp"
+                android:accessibilityHeading="true"
+                android:paddingStart="4dp"
+                android:paddingEnd="4dp"
                 android:text="@string/settings_diagnostics"
                 android:textAppearance="@style/TextAppearance.BleMeshCtl.Section"
                 tools:targetApi="p" />
