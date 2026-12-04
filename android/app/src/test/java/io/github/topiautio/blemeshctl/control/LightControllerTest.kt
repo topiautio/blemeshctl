@@ -84,6 +84,7 @@ private class FakeLink(private val name: String, private val bench: Bench) : Lig
             throw it
         }
         bench.events += "$name send ${short(address)} ${describe(opcode, parameters)}"
+        if (describe(opcode, parameters) == "off") bench.reportsAfterOff[address]?.let { bench.reports[address] = it }
         return CommandReceipt(info(address).copy(rssi = bench.receiptRssi), reused, cachedInfo != null)
     }
 
@@ -178,6 +179,9 @@ private class Bench {
 
     /** What each light answers a status query with; a missing entry means no answer. */
     val reports = mutableMapOf<String, LightStatus>()
+
+    /** What a light reports once it has been sent off, replacing its [reports] entry. */
+    val reportsAfterOff = mutableMapOf<String, LightStatus>()
 
     /** The signal strength in every receipt; null as when connecting from cached details. */
     var receiptRssi: Int? = -60
@@ -641,4 +645,131 @@ class LightControllerTests {
         assertEquals(StatusMessage(expected, true), controller.state.status)
         assertEquals(ErrorRecord(expected, NOW), controller.state.lastError)
     }
+
+    // --- Quick actions ---------------------------------------------------------------------------
+
+    @Test
+    fun aToggleReadsSendsTheOppositeAndReadsAgain() = runTest {
+        val bench = Bench()
+        bench.reports[A] = LightStatus(1, 70, 0x12, 0x34, 0x56, 0)
+        bench.reportsAfterOff[A] = LightStatus(0, 0, 0, 0, 0, 0)
+        val controller = bench.controller(this)
+
+        val result = controller.runQuickAction(QuickAction.Toggle(ControlTarget.Light(A)))
+
+        assertEquals(listOf("main open A", "main read A", "main send A off", "main read A"), bench.events)
+        assertEquals(QuickOutcome.DONE, result.outcome)
+        assertEquals(false, result.reported?.isOn)
+        assertEquals(SentOutcome.ACKNOWLEDGED, controller.state.sent(ControlTarget.Light(A))?.outcome)
+        assertFalse(controller.state.busy)
+    }
+
+    @Test
+    fun aToggleOfALightThatIsOffTurnsItOn() = runTest {
+        val bench = Bench()
+        bench.reports[A] = LightStatus(0, 0, 0, 0, 0, 0)
+        val controller = bench.controller(this)
+
+        val result = controller.runQuickAction(QuickAction.Toggle(ControlTarget.Light(A)))
+
+        assertTrue(bench.events.contains("main send A on"))
+        assertEquals(QuickOutcome.DONE, result.outcome)
+    }
+
+    @Test
+    fun aToggleSendsNothingWhenTheLightDoesNotReport() = runTest {
+        val bench = Bench()
+        val controller = bench.controller(this)
+
+        val result = controller.runQuickAction(QuickAction.Toggle(ControlTarget.Light(A)))
+
+        assertEquals(listOf("main open A", "main read A"), bench.events)
+        assertEquals(QuickOutcome.STATE_UNKNOWN, result.outcome)
+        assertNull(result.reported)
+    }
+
+    @Test
+    fun aToggleThatCannotReachTheLightFails() = runTest {
+        val bench = Bench()
+        bench.connectFailures[A] = InitialConnectionException("not found")
+        val controller = bench.controller(this)
+
+        val result = controller.runQuickAction(QuickAction.Toggle(ControlTarget.Light(A)))
+
+        assertEquals(QuickOutcome.FAILED, result.outcome)
+        assertEquals("Bluetooth-virhe: not found", result.detail)
+        assertTrue(bench.events.isEmpty())
+    }
+
+    @Test
+    fun aToggleWhoseWriteIsInterruptedDoesNotReadAgain() = runTest {
+        val bench = Bench()
+        bench.reports[A] = LightStatus(1, 70, 0, 0, 0, 0)
+        bench.sendFailures[A] = CommandOutcomeUnknownException("dropped")
+        val controller = bench.controller(this)
+
+        val result = controller.runQuickAction(QuickAction.Toggle(ControlTarget.Light(A)))
+
+        assertEquals(QuickOutcome.FAILED, result.outcome)
+        assertEquals(listOf("main open A", "main read A"), bench.events)
+        assertNull(result.reported)
+    }
+
+    @Test
+    fun aQuickActionDoesNotInterruptRunningWork() = runTest {
+        val bench = Bench()
+        bench.gate = CompletableDeferred()
+        val controller = bench.controller(this)
+        controller.send(ControlTarget.Light(A), QuickCommand.On)
+
+        val result = controller.runQuickAction(QuickAction.Power(ControlTarget.Light(A), on = false))
+
+        assertEquals(QuickOutcome.BUSY, result.outcome)
+        bench.gate!!.complete(Unit)
+        advanceUntilIdle()
+        assertEquals(listOf("main open A", "main send A on"), bench.events)
+    }
+
+    @Test
+    fun aQuickActionLeavesTimerLightsAndNeedsBluetooth() = runTest {
+        val bench = Bench().withGroup()
+        bench.timers.locked = setOf(B)
+        val controller = bench.controller(this)
+
+        assertEquals(QuickOutcome.TIMER, controller.runQuickAction(QuickAction.Power(ControlTarget.Group(GROUP), true)).outcome)
+        assertEquals(QuickOutcome.TIMER, controller.runQuickAction(QuickAction.Toggle(ControlTarget.Light(B))).outcome)
+        bench.bluetooth.ready = false
+        assertEquals(QuickOutcome.NOT_READY, controller.runQuickAction(QuickAction.Toggle(ControlTarget.Light(A))).outcome)
+        assertTrue(bench.events.isEmpty())
+    }
+
+    @Test
+    fun aQuickPowerCommandReportsAGroupsPartialResult() = runTest {
+        val bench = Bench().withGroup()
+        bench.connectFailures[B] = InitialConnectionException("gone")
+        val controller = bench.controller(this)
+
+        val result = controller.runQuickAction(QuickAction.Power(ControlTarget.Group(GROUP), on = true))
+
+        assertEquals(QuickOutcome.PARTIAL, result.outcome)
+        assertNull(result.reported)
+        assertEquals(QuickOutcome.MISSING, controller.runQuickAction(QuickAction.Power(ControlTarget.Group("Nope"), true)).outcome)
+    }
+
+    @Test
+    fun aQuickSceneMustExistAndEndByItself() = runTest {
+        val bench = Bench()
+        bench.library.saveScene("Ilta", "color ff8800 40")
+        bench.library.saveScene("Disko", "loop:\n  on\n  wait 1s\n  off\n  wait 1s")
+        val controller = bench.controller(this)
+
+        assertEquals(QuickOutcome.MISSING, controller.runQuickAction(QuickAction.ApplyScene(ControlTarget.Light(A), "Disko")).outcome)
+        assertEquals(QuickOutcome.MISSING, controller.runQuickAction(QuickAction.ApplyScene(ControlTarget.Light(A), "Nope")).outcome)
+        assertTrue(bench.events.isEmpty())
+
+        val result = controller.runQuickAction(QuickAction.ApplyScene(ControlTarget.Light(A), "Ilta"))
+        assertEquals(QuickOutcome.DONE, result.outcome)
+        assertEquals(listOf("main open A", "main send A 0xf1"), bench.events)
+    }
 }
+

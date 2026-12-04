@@ -249,6 +249,10 @@
     <string name="settings_title">Asetukset</string>
     <string name="mesh_credentials_help">Valot hyväksyvät yhteyden vain oikealla mesh-nimellä ja salasanalla. Tunnukset tallennetaan vain tähän puhelimeen, eikä niitä varmuuskopioida.</string>
 
+    <string name="settings_tile">Pika-asetusruutu</string>
+    <string name="settings_tile_light">Valo: %1$s</string>
+    <string name="settings_tile_last_used">viimeksi käytetty valo</string>
+    <string name="settings_tile_help">Lisää ruutu Androidin pika-asetuksiin. Napautus kysyy valon tilan, lähettää päinvastaisen komennon ja kysyy tilan uudelleen. Jos valo ei kerro tilaansa, mitään ei lähetetä. Ruutu näkyy päällä vain, kun valo itse ilmoitti olevansa päällä.</string>
     <string name="settings_diagnostics">Diagnostiikka</string>
     <string name="settings_diagnostics_help">Yhteyksien tila, valojen signaalinvoimakkuus ja viimeisin virhe.</string>
 
@@ -276,6 +280,44 @@
     <string name="diagnostics_last_error">Viimeisin virhe</string>
     <string name="diagnostics_no_errors">Ei virheitä tämän istunnon aikana.</string>
     <string name="diagnostics_error_at">Klo %1$s: %2$s</string>
+
+    <!-- Quick-settings tile and home-screen widget. Only a light's own report is shown as its state. -->
+    <string name="quick_tile_label">BleMesh-valo</string>
+    <string name="quick_kind_toggle">Vaihda</string>
+    <string name="quick_kind_on">Päälle</string>
+    <string name="quick_kind_off">Pois</string>
+    <string name="quick_kind_scene">Kohtaus \'%1$s\'</string>
+    <string name="quick_running">Käynnissä…</string>
+    <string name="quick_tile_choose">Valitse valo sovelluksessa</string>
+    <string name="quick_tile_idle">Napauta vaihtaaksesi</string>
+    <string name="quick_tile_on">Päällä, luettu klo %1$s</string>
+    <string name="quick_tile_off">Pois, luettu klo %1$s</string>
+    <string name="quick_tile_sent_unconfirmed">Kirjoitettu klo %1$s, tila ei varmistunut</string>
+    <string name="quick_partial">osittain klo %1$s</string>
+    <string name="quick_failed">epäonnistui klo %1$s</string>
+    <string name="quick_state_unknown">tila tuntematon klo %1$s, mitään ei lähetetty</string>
+    <string name="quick_busy">sovellus ajaa jo toista komentoa</string>
+    <string name="quick_timer">ajastin käyttää valoa</string>
+    <string name="quick_not_ready">Bluetooth on pois tai lupa puuttuu</string>
+    <string name="quick_missing">valoa, ryhmää tai kohtausta ei löydy</string>
+    <string name="quick_widget_idle">Komennot kuitataan, mutta valon tilaa ei näytetä.</string>
+    <string name="quick_widget_acknowledged">%1$s kuitattu klo %2$s</string>
+    <string name="quick_widget_problem">%1$s: %2$s</string>
+    <string name="quick_widget_unconfigured">BleMesh-valo</string>
+    <string name="quick_widget_configure_hint">Napauta ja valitse valo tai ryhmä.</string>
+    <string name="quick_widget_description">Päälle, pois ja yksi kohtaus valolle tai ryhmälle.</string>
+    <string name="quick_notification_running">Ohjataan: %1$s</string>
+    <string name="quick_notification_title">Pikaohjaus</string>
+    <string name="quick_notification_problem">%1$s, %2$s: %3$s</string>
+    <string name="quick_channel_running">Pikaohjaus käynnissä</string>
+    <string name="quick_channel_result">Pikaohjauksen virheet</string>
+    <string name="widget_config_title">Widgetin asetukset</string>
+    <string name="widget_config_target">Valo tai ryhmä</string>
+    <string name="widget_config_no_targets">Valoja ei tunneta vielä. Avaa sovellus ja skannaa valot ensin.</string>
+    <string name="widget_config_scene">Kolmas painike</string>
+    <string name="widget_config_no_scene">Ei kohtausta</string>
+    <string name="widget_config_help">Vain itsestään päättyvät kohtaukset voi valita. Widget kertoo, kuittasiko valo komennon; se ei näytä valon tilaa.</string>
+    <string name="widget_config_done">Valmis</string>
 
     <!-- Dialogs for names, groups and scenes. -->
     <string name="rename_light_title">Nimeä valo %1$s</string>

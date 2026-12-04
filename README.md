@@ -532,6 +532,32 @@ the timer. Timers were checked with the screen off and with the phone forced
 into deep idle while on USB power; a long wait on battery, where the CPU can
 truly suspend, may fire late.
 
+### Quick-settings tile and home-screen widget
+
+The **BleMesh-valo** tile in Android's quick settings toggles one light without
+opening the app. A tap asks the light for its state, sends the opposite (`Pois`
+if it reported on, otherwise `Päälle`), and asks again. If the light does not
+report its state, nothing is sent and the tile says the state is unknown. The
+tile is drawn as on only when the light itself reported on after the tap. Its
+subtitle tells what happened and when, for example *Pois, luettu klo 20.09*.
+Anything may have changed the light since then.
+The tile uses the light chosen under **Pika-asetusruutu** in **Asetukset**, or
+the last light the app used; a long press on the tile opens Asetukset.
+
+The **BleMesh-valo** widget has **Päälle** and **Pois** buttons for a light or a
+group, and optionally a third button for a saved scene. Its settings open when
+it is added, or with a tap on its title. Only scenes that end by themselves can
+be chosen. The widget says whether the light acknowledged the last command,
+for example *Päälle kuitattu klo 20.15*, never what the light shows.
+
+Both run the command in a short foreground service, with a notification while
+it runs. They use the same connection as the app, so an open app connection to
+the light is reused. Without an open app screen, the connection is closed as
+soon as the command ends, freeing the light for other devices. A light or group
+held by a timer is left alone. A failure, an unknown state, or a refusal posts
+a notification. Bluetooth must be on and the app must have the Bluetooth
+permission.
+
 The app needs Android 8.0 or newer with Bluetooth LE. Android 12 and newer ask
 for the Nearby devices permission; older versions ask for location instead,
 which Android requires for Bluetooth scanning. Timers add the foreground-service
