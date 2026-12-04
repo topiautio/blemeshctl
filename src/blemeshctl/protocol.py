@@ -13,6 +13,9 @@ DEFAULT_PASSWORD = "mesh123"
 
 PAIR_REQUEST_OPCODE = 0x0C
 PAIR_RESPONSE_OPCODE = 0x0D
+# The tested light answers a login with the wrong mesh name or password with
+# this single byte instead of a pairing response.
+PAIR_REJECTED_OPCODE = 0x0E
 COMMAND_ON_OFF = 0xF0
 COMMAND_RGB = 0xF1
 # White light uses the same light-attribute opcode as RGB; only the payload differs.
@@ -27,6 +30,13 @@ COMMAND_ONLINE_STATUS_REPORT = 0xDC
 
 class TelinkProtocolError(ValueError):
     """Raised when an advertisement, login response, or command is invalid."""
+
+
+class LoginRejectedError(TelinkProtocolError):
+    """The light refused the login: the mesh name or password is wrong."""
+
+
+LOGIN_REJECTED_MESSAGE = "the light rejected the mesh name or password"
 
 
 def parse_rgb(value: str) -> tuple[int, int, int]:
@@ -128,6 +138,8 @@ def derive_session_key(
 
     if len(local_random) != 8:
         raise TelinkProtocolError("local random value must be 8 bytes")
+    if response[:1] == bytes((PAIR_REJECTED_OPCODE,)):
+        raise LoginRejectedError(LOGIN_REJECTED_MESSAGE)
     if len(response) != 17 or response[0] != PAIR_RESPONSE_OPCODE:
         raise TelinkProtocolError("unexpected Telink pairing response")
 

@@ -4,6 +4,7 @@ import unittest
 
 from blemeshctl.protocol import (
     COMMAND_ON_OFF,
+    LoginRejectedError,
     TelinkProtocolError,
     build_command_frame,
     build_pair_request,
@@ -55,6 +56,20 @@ class LoginTests(unittest.TestCase):
             derive_session_key("BleMesh", "mesh123", local_random, response).hex(),
             "749c11ec6ea3d3a0cd7824290eb3bff0",
         )
+
+    def test_rejected_login(self) -> None:
+        # Captured from the tested light for both a wrong password and a wrong
+        # mesh name. Shared with TelinkProtocolTest.kt.
+        local_random = bytes.fromhex("0102030405060708")
+        with self.assertRaises(LoginRejectedError) as raised:
+            derive_session_key("BleMesh", "wrong", local_random, bytes.fromhex(REJECTED_LOGIN_REPLY))
+        self.assertEqual(str(raised.exception), "the light rejected the mesh name or password")
+        with self.assertRaises(TelinkProtocolError) as raised:
+            derive_session_key("BleMesh", "mesh123", local_random, b"\x0d" + bytes(16))
+        self.assertNotIsInstance(raised.exception, LoginRejectedError)
+
+
+REJECTED_LOGIN_REPLY = "0e"
 
 
 # Shared with android/app/src/test/.../TelinkProtocolTest.kt. The expected

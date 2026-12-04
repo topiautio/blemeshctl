@@ -6,7 +6,10 @@ import javax.crypto.Cipher
 import javax.crypto.spec.SecretKeySpec
 
 /** Raised when an advertisement, login response, or command is invalid. */
-class TelinkProtocolException(message: String) : IllegalArgumentException(message)
+open class TelinkProtocolException(message: String) : IllegalArgumentException(message)
+
+/** The light refused the login: the mesh name or password is wrong. */
+class LoginRejectedException : TelinkProtocolException(TelinkProtocol.LOGIN_REJECTED_MESSAGE)
 
 data class Rgb(val red: Int, val green: Int, val blue: Int)
 
@@ -74,6 +77,10 @@ object TelinkProtocol {
 
     const val PAIR_REQUEST_OPCODE = 0x0C
     const val PAIR_RESPONSE_OPCODE = 0x0D
+
+    /** The tested light answers a login with the wrong mesh name or password with this single byte. */
+    const val PAIR_REJECTED_OPCODE = 0x0E
+    const val LOGIN_REJECTED_MESSAGE = "the light rejected the mesh name or password"
     const val COMMAND_ON_OFF = 0xF0
     const val COMMAND_RGB = 0xF1
     /** White light uses the same light-attribute opcode as RGB; only the payload differs. */
@@ -151,6 +158,9 @@ object TelinkProtocol {
     ): ByteArray {
         if (localRandom.size != 8) {
             throw TelinkProtocolException("local random value must be 8 bytes")
+        }
+        if (response.isNotEmpty() && response[0].unsigned() == PAIR_REJECTED_OPCODE) {
+            throw LoginRejectedException()
         }
         if (response.size != 17 || response[0].unsigned() != PAIR_RESPONSE_OPCODE) {
             throw TelinkProtocolException("unexpected Telink pairing response")
