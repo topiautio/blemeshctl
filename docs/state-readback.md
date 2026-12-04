@@ -50,7 +50,7 @@ ten parameter bytes. `source` is the replying light's mesh address.
 | --- | --- |
 | 10 | brightness 1-100; `0` while off (all colour bytes are then `0` too) |
 | 11-13 | red, green, blue |
-| 14 | unknown; always `0` so far |
+| 14 | warm white byte, as accepted; produced no visible light |
 | 15 | white: followed the cold white channel |
 | 16-19 | unknown; always `0` so far |
 
@@ -82,13 +82,46 @@ visual confirmations.
 | `white --temperature 4600 --brightness 80` | `50 00 00 00 00 ff` | `50 40` |
 | `color 0001ff --brightness 100` (restore) | `64 00 01 ff 00 00` | `64 40` |
 
-**Open question about warm white.** After `white --temperature 2700`, which
-sends warm `ff` and cold `00`, the reply kept the previous red colour and
-changed only the brightness. At 4600 K, with both channels `ff`, the reply
-showed only byte 15. So either the light does not report its warm channel, or
-it ignores byte 4 of the `0xF1` payload. In the second case, `white
---temperature 2700` would leave a colour showing. Settling this needs someone
-to look at the light while sending those commands.
+After `white --temperature 2700`, which sends warm `ff` and cold `00`, the
+reply kept the previous red colour and changed only the brightness. The
+observed run below settles what that means.
+
+### Warm white, observed (2026-12-04)
+
+The same light was tested again with the user watching it. Each command was
+sent with `--keepalive-seconds 0`, and `state` or `probe-state` read the reply
+afterwards. Raw payloads are the `0xF1` parameters, sent exactly as listed (the
+two marked † were 9 bytes long by mistake).
+
+| Command or raw `0xF1` payload | Reply | User saw |
+| --- | --- | --- |
+| `color 00ff00 --brightness 100` | rgb `00ff00`, white 0 | green |
+| `white --temperature 2700 --brightness 100` (`64 00 00 00 ff 00 00 00`) | unchanged: rgb `00ff00`, white 0 | still green |
+| `white --temperature 3500 --brightness 100` (`64 00 00 00 ff 6b 00 00`) | rgb `000000`, white `6b` | dim cool white |
+| `white --temperature 6500 --brightness 100` (`64 00 00 00 00 ff 00 00`) | rgb `000000`, white `ff` | brighter, same tint |
+| `color 00ff00`, then `64 00 00 00 00 00 00 ff 00` † | unchanged: rgb `00ff00` | still green |
+| `64 00 00 00 00 00 00 00 ff` † | unchanged: rgb `00ff00` | not checked on its own |
+| `64 00 00 00 00 00 ff 00` | bytes 10-15 `64 00 00 00 00 00` | dark |
+| `64 00 00 00 ff 00 ff 00` | bytes 10-15 `64 00 00 00 ff 00` | dark |
+| `64 00 ff 00 00 ff ff 00` | bytes 10-15 `64 00 ff 00 00 ff` | green only |
+| `color 0001ff --brightness 100` (restore) | rgb `0001ff`, white 0 | not asked |
+
+Findings:
+
+- **The light ignores a `0xF1` command whose RGB and cold bytes are all zero**
+  unless byte 6 is non-zero. `white --temperature 2700` is that payload, so it
+  silently does nothing: the previous colour stays on.
+- **Byte 4 (warm) produces no light.** With byte 6 set, the light accepted
+  warm `ff` and reported it in reply byte 14, but stayed dark. Byte 6 does not
+  blank the output on its own, because green with byte 6 set still showed.
+  Either this strip has no warm LEDs, or they are driven by a command other
+  than `0xF1`.
+- **Temperature only scales the one white channel.** Below 4600 K,
+  `white_channels` lowers the cold byte, which the eye sees as dimmer, not
+  warmer. Above 4600 K nothing visible changes.
+- **RGB wins over white.** Green with cold `ff` showed plain green.
+- Reply byte 14 echoes the warm byte the light accepted. It stayed `0` in the
+  first run because no accepted payload set it.
 
 The captures above are test vectors in `tests/test_protocol.py` and the
 Android `TelinkProtocolTest.kt`.
