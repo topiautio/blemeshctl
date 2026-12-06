@@ -13,6 +13,7 @@ import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.EditText
 import android.widget.RadioButton
+import android.widget.SeekBar
 import android.widget.Spinner
 import android.widget.TextView
 import io.github.topiautio.blemeshctl.R
@@ -48,6 +49,12 @@ class TimerActivity : BaseActivity() {
     private lateinit var targetSpinner: Spinner
     private lateinit var sceneSpinner: Spinner
     private lateinit var delaySection: View
+    private lateinit var colourSection: View
+    private lateinit var colourPicker: View
+    private lateinit var colourSwatch: View
+    private lateinit var colourHex: TextView
+    private lateinit var brightnessLabel: TextView
+    private lateinit var brightnessSeek: SeekBar
     private lateinit var sceneSection: View
     private lateinit var fadeSection: View
     private lateinit var sunriseSection: View
@@ -62,7 +69,8 @@ class TimerActivity : BaseActivity() {
     private lateinit var formError: TextView
     private lateinit var scheduleButton: Button
 
-    private var fadeRgb = DEFAULT_FADE_RGB
+    /** The colour of Väri and of a colour fade; one choice serves both. */
+    private var colourRgb = DEFAULT_COLOUR_RGB
     private var wakeHour = DEFAULT_WAKE_HOUR
     private var wakeMinute = 0
 
@@ -76,8 +84,15 @@ class TimerActivity : BaseActivity() {
         setUpTargets(state)
         setUpScenes(state)
         actionChips = ChoiceChips(findViewById(R.id.actionChips)) { _, _ -> updateSections() }
-        listOf(R.string.turn_on, R.string.turn_off, R.string.timer_action_scene, R.string.timer_action_fade, R.string.timer_action_sunrise)
-            .forEach { actionChips.add(getString(it)) }
+        listOf(
+            R.string.turn_on,
+            R.string.turn_off,
+            R.string.timer_action_colour,
+            R.string.timer_action_white,
+            R.string.timer_action_scene,
+            R.string.timer_action_fade,
+            R.string.timer_action_sunrise,
+        ).forEach { actionChips.add(getString(it)) }
         delay = DurationChoice(findViewById(R.id.delayChips), findViewById(R.id.delayInput), TimerPresets.DELAY, TimerPresets.DEFAULT_DELAY)
         fadeDuration = DurationChoice(
             findViewById(R.id.fadeDurationChips),
@@ -91,7 +106,7 @@ class TimerActivity : BaseActivity() {
             TimerPresets.SUNRISE,
             TimerPresets.DEFAULT_SUNRISE,
         )
-        fadeRgb = runCatching { TelinkProtocol.parseRgb(controller.settings.colour) }
+        colourRgb = runCatching { TelinkProtocol.parseRgb(controller.settings.colour) }
             .getOrElse { TelinkProtocol.parseRgb(SharedPreferencesControlStore.DEFAULT_COLOUR) }
             .let { (it.red shl 16) or (it.green shl 8) or it.blue }
 
@@ -101,16 +116,27 @@ class TimerActivity : BaseActivity() {
             delay.selected = savedInstanceState.getInt(STATE_DELAY)
             fadeDuration.selected = savedInstanceState.getInt(STATE_FADE_DURATION)
             sunriseDuration.selected = savedInstanceState.getInt(STATE_SUNRISE_DURATION)
-            fadeRgb = savedInstanceState.getInt(STATE_FADE_RGB)
+            colourRgb = savedInstanceState.getInt(STATE_COLOUR_RGB)
             wakeHour = savedInstanceState.getInt(STATE_WAKE_HOUR)
             wakeMinute = savedInstanceState.getInt(STATE_WAKE_MINUTE)
         }
-        updateFadeColour()
+        // The bar restores its own position after onCreate, and the listener follows it.
+        brightnessSeek.progress = controller.settings.brightness
+        updateBrightnessLabel()
+        brightnessSeek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(seekBar: SeekBar, progress: Int, fromUser: Boolean) = updateBrightnessLabel()
+
+            override fun onStartTrackingTouch(seekBar: SeekBar) = Unit
+
+            override fun onStopTrackingTouch(seekBar: SeekBar) = Unit
+        })
+        updateColour()
         updateWakeButton()
         updateSections()
 
         findViewById<View>(R.id.backButton).setOnClickListener { finish() }
-        findViewById<View>(R.id.changeColourButton).setOnClickListener { pickFadeColour() }
+        findViewById<View>(R.id.changeColourButton).setOnClickListener { pickColour(forFade = true) }
+        findViewById<View>(R.id.colourChangeButton).setOnClickListener { pickColour(forFade = false) }
         wakeButton.setOnClickListener { pickWakeTime() }
         scheduleButton.setOnClickListener { schedule() }
     }
@@ -126,7 +152,7 @@ class TimerActivity : BaseActivity() {
         outState.putInt(STATE_DELAY, delay.selected)
         outState.putInt(STATE_FADE_DURATION, fadeDuration.selected)
         outState.putInt(STATE_SUNRISE_DURATION, sunriseDuration.selected)
-        outState.putInt(STATE_FADE_RGB, fadeRgb)
+        outState.putInt(STATE_COLOUR_RGB, colourRgb)
         outState.putInt(STATE_WAKE_HOUR, wakeHour)
         outState.putInt(STATE_WAKE_MINUTE, wakeMinute)
     }
@@ -146,6 +172,12 @@ class TimerActivity : BaseActivity() {
         targetSpinner = findViewById(R.id.targetSpinner)
         sceneSpinner = findViewById(R.id.sceneSpinner)
         delaySection = findViewById(R.id.delaySection)
+        colourSection = findViewById(R.id.colourSection)
+        colourPicker = findViewById(R.id.colourPicker)
+        colourSwatch = findViewById(R.id.colourSwatch)
+        colourHex = findViewById(R.id.colourHex)
+        brightnessLabel = findViewById(R.id.brightnessLabel)
+        brightnessSeek = findViewById(R.id.brightnessSeek)
         sceneSection = findViewById(R.id.sceneSection)
         fadeSection = findViewById(R.id.fadeSection)
         sunriseSection = findViewById(R.id.sunriseSection)
@@ -197,6 +229,8 @@ class TimerActivity : BaseActivity() {
     private fun updateSections() {
         val action = selectedAction()
         delaySection.visibility = if (action != TimerAction.SUNRISE) View.VISIBLE else View.GONE
+        colourSection.visibility = if (action == TimerAction.COLOUR || action == TimerAction.WHITE) View.VISIBLE else View.GONE
+        colourPicker.visibility = if (action == TimerAction.COLOUR) View.VISIBLE else View.GONE
         sceneSection.visibility = if (action == TimerAction.SCENE) View.VISIBLE else View.GONE
         fadeSection.visibility = if (action == TimerAction.FADE) View.VISIBLE else View.GONE
         sunriseSection.visibility = if (action == TimerAction.SUNRISE) View.VISIBLE else View.GONE
@@ -214,7 +248,8 @@ class TimerActivity : BaseActivity() {
             sceneName = scene?.name,
             sceneScript = scene?.script,
             fadeColour = if (fadeWhiteRadio.isChecked) FadeColour.WHITE else FadeColour.WHEEL,
-            wheelColour = hex(fadeRgb),
+            wheelColour = hex(colourRgb),
+            brightness = brightnessSeek.progress,
             fadeDurationText = fadeDuration.text(),
             fromText = fadeFromInput.text.toString(),
             toText = fadeToInput.text.toString(),
@@ -248,7 +283,7 @@ class TimerActivity : BaseActivity() {
             ScheduleField.SUNRISE_DURATION -> sunriseDuration.showError(message)
             ScheduleField.FADE_FROM -> fadeFromInput.showError(message)
             ScheduleField.FADE_TO -> fadeToInput.showError(message)
-            ScheduleField.WAKE_TIME, ScheduleField.SCENE, ScheduleField.FADE_COLOUR -> false
+            ScheduleField.WAKE_TIME, ScheduleField.SCENE, ScheduleField.FADE_COLOUR, ScheduleField.COLOUR, ScheduleField.BRIGHTNESS -> false
         }
         if (!shown) {
             formError.text = message
@@ -275,17 +310,29 @@ class TimerActivity : BaseActivity() {
         }
     }
 
-    private fun pickFadeColour() {
-        ColourPickerDialog(this).show(getString(R.string.timer_fade_colour_title), fadeRgb) { rgb ->
-            fadeRgb = rgb
-            fadeColourRadio.isChecked = true
-            updateFadeColour()
+    private fun pickColour(forFade: Boolean) {
+        val title = getString(if (forFade) R.string.timer_fade_colour_title else R.string.timer_action_colour)
+        ColourPickerDialog(this).show(title, colourRgb) { rgb ->
+            colourRgb = rgb
+            if (forFade) fadeColourRadio.isChecked = true
+            updateColour()
         }
     }
 
-    private fun updateFadeColour() {
-        fadeSwatch.background = swatch(fadeRgb, 8)
-        fadeHex.text = getString(R.string.colour_hex, hex(fadeRgb).uppercase(Locale.ROOT))
+    private fun updateColour() {
+        val text = getString(R.string.colour_hex, hex(colourRgb).uppercase(Locale.ROOT))
+        for ((swatchView, hexView) in listOf(fadeSwatch to fadeHex, colourSwatch to colourHex)) {
+            swatchView.background = swatch(colourRgb, 8)
+            hexView.text = text
+        }
+    }
+
+    private fun updateBrightnessLabel() {
+        val text = getString(R.string.brightness, brightnessSeek.progress)
+        brightnessLabel.text = text
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            brightnessSeek.stateDescription = getString(R.string.timer_percent, brightnessSeek.progress)
+        }
     }
 
     private fun pickWakeTime() {
@@ -317,14 +364,22 @@ class TimerActivity : BaseActivity() {
         private const val STATE_DELAY = "delay"
         private const val STATE_FADE_DURATION = "fade_duration"
         private const val STATE_SUNRISE_DURATION = "sunrise_duration"
-        private const val STATE_FADE_RGB = "fade_rgb"
+        private const val STATE_COLOUR_RGB = "colour_rgb"
         private const val STATE_WAKE_HOUR = "wake_hour"
         private const val STATE_WAKE_MINUTE = "wake_minute"
-        private const val DEFAULT_FADE_RGB = 0x00FF00
+        private const val DEFAULT_COLOUR_RGB = 0x00FF00
         private const val DEFAULT_WAKE_HOUR = 7
 
         /** The order of the action chips. */
-        private val ACTIONS = listOf(TimerAction.ON, TimerAction.OFF, TimerAction.SCENE, TimerAction.FADE, TimerAction.SUNRISE)
+        private val ACTIONS = listOf(
+            TimerAction.ON,
+            TimerAction.OFF,
+            TimerAction.COLOUR,
+            TimerAction.WHITE,
+            TimerAction.SCENE,
+            TimerAction.FADE,
+            TimerAction.SUNRISE,
+        )
 
         /** The form with [target] chosen; null chooses the last light used. */
         fun intent(context: Context, target: ControlTarget?): Intent =

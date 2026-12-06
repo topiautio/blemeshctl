@@ -97,7 +97,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp" />
 
-            <!-- Päälle, Pois, Kohtaus and Himmennys run after a delay; an Auringonnousu ends at a wake time. -->
+            <!-- Every action but Auringonnousu runs after a delay; an Auringonnousu ends at a wake time. -->
             <LinearLayout
                 android:id="@+id/delaySection"
                 android:layout_width="match_parent"
@@ -132,6 +132,87 @@
                     android:minHeight="48dp"
                     android:singleLine="true"
                     android:visibility="gone" />
+            </LinearLayout>
+
+            <!-- Väri shows the colour and the brightness; Valkoinen only the brightness. -->
+            <LinearLayout
+                android:id="@+id/colourSection"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:visibility="gone">
+
+                <LinearLayout
+                    android:id="@+id/colourPicker"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="20dp"
+                        android:accessibilityHeading="true"
+                        android:paddingStart="4dp"
+                        android:paddingEnd="4dp"
+                        android:text="@string/timer_fade_colour_label"
+                        android:textAppearance="@style/TextAppearance.BleMeshCtl.Section"
+                        tools:targetApi="p" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal"
+                        android:paddingStart="4dp"
+                        android:paddingEnd="0dp">
+
+                        <View
+                            android:id="@+id/colourSwatch"
+                            android:layout_width="32dp"
+                            android:layout_height="32dp"
+                            android:importantForAccessibility="no" />
+
+                        <TextView
+                            android:id="@+id/colourHex"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="10dp"
+                            android:layout_weight="1"
+                            android:fontFamily="monospace"
+                            android:textAppearance="@style/TextAppearance.BleMeshCtl" />
+
+                        <Button
+                            android:id="@+id/colourChangeButton"
+                            style="@style/Widget.BleMeshCtl.Button"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:contentDescription="@string/change_timer_colour_description"
+                            android:text="@string/change_colour" />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <TextView
+                    android:id="@+id/brightnessLabel"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="20dp"
+                    android:accessibilityHeading="true"
+                    android:labelFor="@+id/brightnessSeek"
+                    android:paddingStart="4dp"
+                    android:paddingEnd="4dp"
+                    android:text="@string/brightness_initial"
+                    android:textAppearance="@style/TextAppearance.BleMeshCtl.Section"
+                    tools:targetApi="p" />
+
+                <SeekBar
+                    android:id="@+id/brightnessSeek"
+                    android:layout_width="match_parent"
+                    android:layout_height="48dp"
+                    android:layout_marginTop="4dp"
+                    android:max="100"
+                    android:min="1" />
             </LinearLayout>
 
             <LinearLayout

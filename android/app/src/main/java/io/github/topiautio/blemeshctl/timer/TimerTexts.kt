@@ -30,6 +30,8 @@ class TimerTexts(
     fun describe(summary: TimerSummary): String = when (summary.action) {
         TimerAction.ON -> text.get(R.string.timer_desc_on)
         TimerAction.OFF -> text.get(R.string.timer_desc_off)
+        TimerAction.COLOUR -> text.get(R.string.timer_desc_colour, summary.colourHex.orEmpty(), summary.brightness)
+        TimerAction.WHITE -> text.get(R.string.timer_desc_white, summary.brightness)
         TimerAction.SCENE -> text.get(R.string.timer_desc_scene, summary.sceneName.orEmpty())
         TimerAction.SUNRISE -> text.get(
             R.string.timer_desc_sunrise,

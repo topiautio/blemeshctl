@@ -56,6 +56,8 @@
     <string name="timer_fade_to_off">pois</string>
     <string name="timer_desc_on">Päälle</string>
     <string name="timer_desc_off">Pois</string>
+    <string name="timer_desc_colour">Väri #%1$s, %2$d %%</string>
+    <string name="timer_desc_white">Valkoinen, %1$d %%</string>
     <string name="timer_desc_scene">Kohtaus \'%1$s\'</string>
     <string name="timer_desc_fade_colour">Himmennys #%1$s %2$d %% → %3$s, %4$s</string>
     <string name="timer_desc_fade_white">Himmennys valkoinen, %1$d %% → %2$s, %3$s</string>
@@ -217,6 +219,9 @@
     <string name="timer_fade_white_option">Valkoinen</string>
     <string name="change_colour">Vaihda…</string>
     <string name="change_colour_description">Vaihda himmennyksen väri</string>
+    <string name="change_timer_colour_description">Vaihda väri</string>
+    <string name="timer_action_colour">Väri</string>
+    <string name="timer_action_white">Valkoinen</string>
     <string name="timer_fade_colour_title">Himmennyksen väri</string>
     <string name="choose">Valitse</string>
     <string name="timer_duration_label">Kesto</string>
