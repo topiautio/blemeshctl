@@ -225,7 +225,6 @@
                             android:layout_height="wrap_content"
                             android:layout_weight="1"
                             android:fontFamily="monospace"
-                            android:hint="@string/colour_hex_hint"
                             android:imeOptions="actionDone"
                             android:importantForAutofill="no"
                             android:inputType="textNoSuggestions|textCapCharacters"

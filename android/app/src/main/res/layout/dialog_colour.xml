@@ -37,7 +37,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginStart="12dp"
                 android:fontFamily="monospace"
-                android:labelFor="@+id/dialogHex"
+                android:importantForAccessibility="no"
                 android:text="@string/colour_hash"
                 android:textAppearance="@style/TextAppearance.BleMeshCtl" />
 
@@ -47,7 +47,6 @@
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:fontFamily="monospace"
-                android:hint="@string/colour_hex_hint"
                 android:imeOptions="actionDone"
                 android:importantForAutofill="no"
                 android:inputType="textNoSuggestions|textCapCharacters"
@@ -61,6 +60,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
+            android:labelFor="@+id/dialogHex"
             android:text="@string/colour_hex_help"
             android:textAppearance="@style/TextAppearance.BleMeshCtl.Caption" />
     </LinearLayout>
