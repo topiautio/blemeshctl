@@ -158,8 +158,12 @@
     <!-- Light and group screen. -->
     <string name="mode_colour">Väri</string>
     <string name="mode_white">Valkoinen</string>
-    <string name="colour_wheel_hint">Keskellä väri on valkoinen, reunalla voimakkain. Väri lähetetään, kun nostat sormen.</string>
+    <string name="colour_wheel_hint">Keskellä väri on valkoinen, reunalla voimakkain. Väri lähetetään, kun nostat sormen tai kirjoitat koko värikoodin.</string>
     <string name="colour_hex">#%1$s</string>
+    <string name="colour_hash">#</string>
+    <string name="colour_hex_hint">RRGGBB</string>
+    <string name="colour_hex_error">Anna kuusi merkkiä 0–9 tai A–F, esim. FF8800.</string>
+    <string name="colour_hex_help">Valitse väri rullasta tai kirjoita värikoodi, esim. FF8800.</string>
     <string name="white_hint">Valkoinen käyttää valon omia valkoisia ledejä.</string>
     <string name="brightness_hint">Kirkkaus lähetetään, kun päästät irti.</string>
     <string name="actions_heading">Toiminnot</string>

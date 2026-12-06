@@ -11,7 +11,12 @@ import android.view.View
 import kotlin.math.hypot
 import kotlin.math.min
 
-/** A touch-driven hue/saturation wheel with white in the centre. */
+/**
+ * A touch-driven hue/saturation wheel with white in the centre.
+ *
+ * The wheel only holds full-value colours, so a colour set with [setRgb] is kept exactly, with the
+ * marker at its hue, until the user touches the wheel: a typed code such as `402010` stays as typed.
+ */
 class ColorWheelView @JvmOverloads constructor(
     context: Context,
     attrs: AttributeSet? = null,
@@ -19,6 +24,9 @@ class ColorWheelView @JvmOverloads constructor(
 ) : View(context, attrs, defStyleAttr) {
     private val markerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private var selection = WheelHsv(120f, 1f)
+
+    /** The colour given to [setRgb], until a touch replaces it. */
+    private var exact: WheelRgb? = null
     private var wheelBitmap: Bitmap? = null
     private var wheelRadius = 0f
     private var listener: ((WheelRgb) -> Unit)? = null
@@ -30,9 +38,11 @@ class ColorWheelView @JvmOverloads constructor(
     }
 
     val selectedRgb: WheelRgb
-        get() = ColorWheelMath.hsvToRgb(selection)
+        get() = exact ?: ColorWheelMath.hsvToRgb(selection)
 
+    /** Select exactly this colour; the marker goes to its hue and saturation. No listener is called. */
     fun setRgb(red: Int, green: Int, blue: Int) {
+        exact = WheelRgb(red.coerceIn(0, 255), green.coerceIn(0, 255), blue.coerceIn(0, 255))
         selection = ColorWheelMath.rgbToHsv(red, green, blue)
         updateContentDescription()
         invalidate()
@@ -91,6 +101,7 @@ class ColorWheelView @JvmOverloads constructor(
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE -> {
                 // Keep the surrounding ScrollView from stealing the drag.
                 parent?.requestDisallowInterceptTouchEvent(true)
+                exact = null
                 selection = ColorWheelMath.fromPoint(event.x - width / 2f, event.y - height / 2f, wheelRadius)
                 updateContentDescription()
                 invalidate()

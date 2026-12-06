@@ -8,13 +8,14 @@ import android.os.Looper
 import android.view.View
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.Button
+import android.widget.EditText
 import android.widget.PopupMenu
 import android.widget.RadioGroup
 import android.widget.SeekBar
 import android.widget.TextView
 import io.github.topiautio.blemeshctl.R
 import io.github.topiautio.blemeshctl.color.ColorWheelView
-import io.github.topiautio.blemeshctl.color.WheelRgb
+import io.github.topiautio.blemeshctl.color.HexColour
 import io.github.topiautio.blemeshctl.control.ControlState
 import io.github.topiautio.blemeshctl.control.ControlTarget
 import io.github.topiautio.blemeshctl.control.LinkStatus
@@ -32,8 +33,9 @@ import java.util.Locale
 /**
  * One light or one group: on and off, colour or white with brightness, scenes and actions.
  *
- * Every control sends at once (the wheel and the slider when released); nothing on this screen
- * shows a light's state, only what was sent last and whether the light acknowledged it.
+ * Every control sends at once (the wheel and the slider when released, a typed colour code once it
+ * is complete); nothing on this screen shows a light's state, only what was sent last and whether
+ * the light acknowledged it.
  */
 class TargetActivity : BaseActivity() {
     private lateinit var target: ControlTarget
@@ -53,7 +55,7 @@ class TargetActivity : BaseActivity() {
     private lateinit var colourPanel: View
     private lateinit var colourWheel: ColorWheelView
     private lateinit var colourSwatch: View
-    private lateinit var colourHex: TextView
+    private lateinit var colourHex: HexColourField
     private lateinit var whiteHint: TextView
     private lateinit var brightnessLabel: TextView
     private lateinit var brightnessSeek: SeekBar
@@ -99,6 +101,7 @@ class TargetActivity : BaseActivity() {
 
     override fun onDestroy() {
         handler.removeCallbacks(sendSettledBrightness)
+        if (::colourHex.isInitialized) colourHex.release()
         super.onDestroy()
     }
 
@@ -128,6 +131,7 @@ class TargetActivity : BaseActivity() {
 
         listOf<View>(onButton, offButton, colourWheel, brightnessSeek, editGroupButton, deleteGroupButton)
             .forEach { it.isEnabled = !busy }
+        colourHex.setEnabled(!busy)
         for (index in 0 until modeGroup.childCount) modeGroup.getChildAt(index).isEnabled = !busy
         renderScenes(state.scenes, busy)
     }
@@ -218,7 +222,12 @@ class TargetActivity : BaseActivity() {
         colourPanel = findViewById(R.id.colourPanel)
         colourWheel = findViewById(R.id.colourWheel)
         colourSwatch = findViewById(R.id.colourSwatch)
-        colourHex = findViewById(R.id.colourHex)
+        colourHex = HexColourField(
+            findViewById<EditText>(R.id.colourHexInput),
+            onPreview = ::previewColour,
+            settleMillis = HEX_SETTLE_MILLIS,
+            onCommit = ::sendTypedColour,
+        )
         whiteHint = findViewById(R.id.whiteHint)
         brightnessLabel = findViewById(R.id.brightnessLabel)
         brightnessSeek = findViewById(R.id.brightnessSeek)
@@ -239,7 +248,7 @@ class TargetActivity : BaseActivity() {
         val rgb = runCatching { TelinkProtocol.parseRgb(controller.settings.colour) }
             .getOrElse { TelinkProtocol.parseRgb(SharedPreferencesControlStore.DEFAULT_COLOUR) }
         colourWheel.setRgb(rgb.red, rgb.green, rgb.blue)
-        updateColourPreview(colourWheel.selectedRgb)
+        showColour(HexColour.rgb(colourWheel.selectedRgb))
         brightnessSeek.progress = controller.settings.brightness
         updateBrightnessLabel()
         ignoreModeChange = true
@@ -259,7 +268,7 @@ class TargetActivity : BaseActivity() {
             updateModeVisibility()
             sendCurrentMode()
         }
-        colourWheel.setOnColorChangedListener { updateColourPreview(it) }
+        colourWheel.setOnColorChangedListener { showColour(HexColour.rgb(it)) }
         // The wheel clicks when the finger lifts, so a drag sends one command, not dozens.
         colourWheel.setOnClickListener {
             val rgb = colourWheel.selectedRgb
@@ -368,9 +377,24 @@ class TargetActivity : BaseActivity() {
         whiteHint.visibility = if (whiteMode) View.VISIBLE else View.GONE
     }
 
-    private fun updateColourPreview(rgb: WheelRgb) {
-        colourSwatch.background = swatch((rgb.red shl 16) or (rgb.green shl 8) or rgb.blue, 12)
-        colourHex.text = getString(R.string.colour_hex, (hex(rgb.red) + hex(rgb.green) + hex(rgb.blue)).uppercase(Locale.ROOT))
+    /** The wheel chose [rgb], or the screen opened with it: show it in the swatch and the code field. */
+    private fun showColour(rgb: Int) {
+        colourSwatch.background = swatch(rgb, 12)
+        colourHex.show(rgb)
+    }
+
+    /** A complete code is being typed: move the wheel and the swatch to it without sending. */
+    private fun previewColour(rgb: Int) {
+        HexColour.wheelRgb(rgb).let { colourWheel.setRgb(it.red, it.green, it.blue) }
+        colourSwatch.background = swatch(rgb, 12)
+    }
+
+    /** The typed code is complete: send it like a colour picked on the wheel. */
+    private fun sendTypedColour(rgb: Int) {
+        previewColour(rgb)
+        controller.settings.colour = HexColour.format(rgb).lowercase(Locale.ROOT)
+        // The code may settle just after a switch to white, which must not send white again.
+        if (!whiteMode) sendCurrentMode()
     }
 
     private fun updateBrightnessLabel() {
@@ -383,6 +407,9 @@ class TargetActivity : BaseActivity() {
         private const val STATE_WHITE = "white_mode"
         private const val STATE_GROUP = "group"
         private const val BRIGHTNESS_SETTLE_MILLIS = 600L
+
+        /** How long a complete colour code stands before it is sent without Done. */
+        private const val HEX_SETTLE_MILLIS = 800L
 
         fun intent(context: Context, target: ControlTarget): Intent =
             Intent(context, TargetActivity::class.java).apply {

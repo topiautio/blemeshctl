@@ -1,7 +1,6 @@
 package io.github.topiautio.blemeshctl.ui
 
 import android.Manifest
-import android.app.AlertDialog
 import android.app.TimePickerDialog
 import android.content.Context
 import android.content.Intent
@@ -9,17 +8,14 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import android.text.format.DateFormat
-import android.view.Gravity
 import android.view.View
 import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.EditText
-import android.widget.FrameLayout
 import android.widget.RadioButton
 import android.widget.Spinner
 import android.widget.TextView
 import io.github.topiautio.blemeshctl.R
-import io.github.topiautio.blemeshctl.color.ColorWheelView
 import io.github.topiautio.blemeshctl.control.ControlState
 import io.github.topiautio.blemeshctl.control.ControlTarget
 import io.github.topiautio.blemeshctl.control.SharedPreferencesControlStore
@@ -280,23 +276,11 @@ class TimerActivity : BaseActivity() {
     }
 
     private fun pickFadeColour() {
-        val wheel = ColorWheelView(this).apply { setRgb(fadeRgb shr 16 and 0xFF, fadeRgb shr 8 and 0xFF, fadeRgb and 0xFF) }
-        val size = dp(WHEEL_DP)
-        val frame = FrameLayout(this).apply {
-            setPadding(dp(24), dp(16), dp(24), 0)
-            addView(wheel, FrameLayout.LayoutParams(size, size, Gravity.CENTER_HORIZONTAL))
+        ColourPickerDialog(this).show(getString(R.string.timer_fade_colour_title), fadeRgb) { rgb ->
+            fadeRgb = rgb
+            fadeColourRadio.isChecked = true
+            updateFadeColour()
         }
-        AlertDialog.Builder(this)
-            .setTitle(R.string.timer_fade_colour_title)
-            .setView(frame)
-            .setPositiveButton(R.string.choose) { _, _ ->
-                val rgb = wheel.selectedRgb
-                fadeRgb = (rgb.red shl 16) or (rgb.green shl 8) or rgb.blue
-                fadeColourRadio.isChecked = true
-                updateFadeColour()
-            }
-            .setNegativeButton(R.string.cancel, null)
-            .show()
     }
 
     private fun updateFadeColour() {
@@ -338,7 +322,6 @@ class TimerActivity : BaseActivity() {
         private const val STATE_WAKE_MINUTE = "wake_minute"
         private const val DEFAULT_FADE_RGB = 0x00FF00
         private const val DEFAULT_WAKE_HOUR = 7
-        private const val WHEEL_DP = 220
 
         /** The order of the action chips. */
         private val ACTIONS = listOf(TimerAction.ON, TimerAction.OFF, TimerAction.SCENE, TimerAction.FADE, TimerAction.SUNRISE)
