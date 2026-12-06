@@ -151,6 +151,10 @@ class SharedPreferencesControlStore(private val preferences: SharedPreferences) 
         get() = preferences.getString(KEY_TARGET_GROUP, null)
         set(value) = preferences.edit().putString(KEY_TARGET_GROUP, value).apply()
 
+    override var scriptAsText: Boolean
+        get() = preferences.getBoolean(KEY_SCRIPT_AS_TEXT, false)
+        set(value) = preferences.edit().putBoolean(KEY_SCRIPT_AS_TEXT, value).apply()
+
     override var pureBlack: Boolean
         get() = preferences.getBoolean(KEY_PURE_BLACK, false)
         set(value) = preferences.edit().putBoolean(KEY_PURE_BLACK, value).apply()
@@ -218,6 +222,7 @@ class SharedPreferencesControlStore(private val preferences: SharedPreferences) 
         private const val KEY_PASSWORD = "password"
         private const val KEY_PURE_BLACK = "pure_black"
         private const val KEY_SCRIPT = "script"
+        private const val KEY_SCRIPT_AS_TEXT = "script_as_text"
         private const val KEY_TARGET_GROUP = "target_group"
         private const val KEY_ASKED_NOTIFICATIONS = "asked_notifications"
     }

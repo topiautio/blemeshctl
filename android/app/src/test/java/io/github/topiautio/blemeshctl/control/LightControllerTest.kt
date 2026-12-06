@@ -126,6 +126,7 @@ private class FakeStore : ControlStore {
     override var brightness = 100
     override var script: String? = null
     override var scriptGroup: String? = null
+    override var scriptAsText = false
     override var pureBlack = false
     override var askedNotifications = false
     var remembered: RememberedLight? = null

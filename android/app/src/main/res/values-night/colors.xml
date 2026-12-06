@@ -12,4 +12,14 @@
     <color name="outline">#2e4038</color>
     <color name="on_accent">#003826</color>
     <color name="destructive">#ffb4ab</color>
+    <color name="block_light">#332a14</color>
+    <color name="block_light_edge">#e8b65a</color>
+    <color name="block_time">#17283a</color>
+    <color name="block_time_edge">#8cb9ec</color>
+    <color name="block_repeat">#2a2138</color>
+    <color name="block_repeat_edge">#c7a4ef</color>
+    <color name="block_effect">#361b2a</color>
+    <color name="block_effect_edge">#f19dc2</color>
+    <color name="block_note">#1f2723</color>
+    <color name="block_note_edge">#9fb3a9</color>
 </resources>

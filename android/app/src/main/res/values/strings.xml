@@ -233,7 +233,7 @@
 
     <!-- The script editor. -->
     <string name="script_title">Skripti</string>
-    <string name="script_editor_hint">.blemesh-skripti, esim. on</string>
+    <string name="script_editor_hint">Esimerkiksi:\non\ncolor ff8800 100\nwait 1s</string>
     <string name="load_example">Esimerkki: %1$s</string>
     <string name="save_as_scene">Tallenna kohtauksena…</string>
     <string name="replace_script_title">Korvataanko skripti?</string>
@@ -247,6 +247,105 @@
         <item quantity="one">Skriptitiedosto on liian suuri: enintään %1$d merkki.</item>
         <item quantity="other">Skriptitiedosto on liian suuri: enintään %1$d merkkiä.</item>
     </plurals>
+    <string name="script_mode_blocks">Lohkot</string>
+    <string name="script_mode_text">Teksti</string>
+    <plurals name="script_too_long_for_blocks">
+        <item quantity="one">Skriptissä on yli %1$d rivi, joten se näytetään tekstinä.</item>
+        <item quantity="other">Skriptissä on yli %1$d riviä, joten se näytetään tekstinä.</item>
+    </plurals>
+    <string name="script_not_blocks">Skriptiä ei voi näyttää lohkoina, ennen kuin virhe on korjattu. %1$s</string>
+    <string name="undo">Kumoa</string>
+
+    <!-- The script editor: blocks. -->
+    <string name="block_add">Lisää toiminto</string>
+    <string name="block_add_inside">Lisää tähän</string>
+    <string name="block_empty_inside">Tyhjä. Lisää toiminto tähän tai raahaa se tähän.</string>
+    <string name="block_empty_script">Skriptissä ei ole vielä toimintoja. Lisää ensimmäinen alta.</string>
+    <string name="block_drag">Siirrä: %1$s</string>
+    <string name="block_actions">Toiminnot: %1$s</string>
+    <string name="block_add_below">Lisää alle…</string>
+    <string name="block_move_up">Siirrä ylös</string>
+    <string name="block_move_down">Siirrä alas</string>
+    <string name="block_duplicate">Monista</string>
+    <string name="block_deleted">Poistettiin: %1$s. Voit perua sen yläpalkin Kumoa-napista.</string>
+    <string name="block_on">Päälle</string>
+    <string name="block_off">Pois</string>
+    <string name="block_colour">Väri</string>
+    <string name="block_white">Valkoinen</string>
+    <string name="block_wait">Odota</string>
+    <string name="block_repeat">Toista</string>
+    <string name="block_forever">Toista ikuisesti</string>
+    <string name="block_rainbow">Sateenkaari</string>
+    <string name="block_comment">Muistiinpano</string>
+    <string name="block_brightness">kirkkaus</string>
+    <string name="block_brightness_value">%1$d %%</string>
+    <string name="block_colour_value">#%1$s</string>
+    <plurals name="block_times">
+        <item quantity="one">kerran</item>
+        <item quantity="other">kertaa</item>
+    </plurals>
+    <string name="block_per_colour">per väri</string>
+    <string name="block_rainbow_round">Yksi kierros kestää %1$s.</string>
+    <string name="block_comment_placeholder">Kirjoita muistiinpano</string>
+    <string name="block_palette_title">Lisää toiminto</string>
+    <string name="block_group_light">Valo</string>
+    <string name="block_group_time">Ajoitus</string>
+    <string name="block_group_repeat">Toisto</string>
+    <string name="block_group_effect">Tehosteet</string>
+    <string name="block_group_other">Muut</string>
+    <string name="block_on_help">Sytyttää valon.</string>
+    <string name="block_off_help">Sammuttaa valon.</string>
+    <string name="block_colour_help">Vaihtaa valon värin ja kirkkauden.</string>
+    <string name="block_white_help">Vaihtaa valkoiseen valoon valitulla kirkkaudella.</string>
+    <string name="block_wait_help">Pitää tauon ennen seuraavaa toimintoa.</string>
+    <string name="block_repeat_help">Toistaa sisällään olevat toiminnot valitun määrän kertoja.</string>
+    <string name="block_forever_help">Toistaa sisällään olevia toimintoja, kunnes painat Pysäytä. Sisään tarvitaan Odota.</string>
+    <string name="block_rainbow_help">Käy kaikki värit läpi kerran. Valitset, kuinka kauan kukin väri näkyy.</string>
+    <string name="block_comment_help">Oma muistiinpano. Valolle ei lähetetä mitään.</string>
+    <string name="block_problem_empty_script">Lisää ainakin yksi toiminto.</string>
+    <string name="block_problem_no_light">Lisää ainakin yksi valoa ohjaava toiminto, esimerkiksi Päälle tai Väri.</string>
+    <string name="block_problem_empty_body">Lisää tämän sisään ainakin yksi toiminto.</string>
+    <string name="block_problem_endless">Lisää tämän sisään Odota, jotta valo ehtii näyttää jokaisen vaiheen.</string>
+    <string name="block_brightness_title">Kirkkaus</string>
+    <string name="block_wait_title">Tauon pituus</string>
+    <string name="block_rainbow_title">Yhden värin kesto</string>
+    <string name="block_count_title">Toistokerrat</string>
+    <string name="block_comment_title">Muistiinpano</string>
+    <string name="block_colour_title">Väri</string>
+    <string name="block_duration_amount">Kesto</string>
+    <string name="block_duration_hint">esim. 1,5</string>
+    <string name="block_duration_error">Anna positiivinen luku.</string>
+    <string name="unit_milliseconds">ms</string>
+    <string name="unit_seconds">s</string>
+    <string name="unit_minutes">min</string>
+
+    <!-- The script editor: helpers for writing text. -->
+    <string name="script_insert_help">Lisää rivi kohdistimen alle:</string>
+    <string name="script_syntax_button">Ohje</string>
+    <string name="script_syntax_title">Näin skripti kirjoitetaan</string>
+    <string name="script_syntax_intro">Jokainen rivi on yksi toiminto, ja rivit ajetaan ylhäältä alas. Isoilla kirjaimilla kirjoitetut kohdat korvataan omilla arvoilla.</string>
+    <string-array name="script_syntax">
+        <item>on</item>
+        <item>Valo päälle.</item>
+        <item>off</item>
+        <item>Valo pois.</item>
+        <item>color RRGGBB K</item>
+        <item>Väri värikoodina ja kirkkaus 1–100, esim. color ff8800 80. Kirkkauden voi jättää pois.</item>
+        <item>white K</item>
+        <item>Valkoinen valo ja kirkkaus 1–100, esim. white 60.</item>
+        <item>wait AIKA</item>
+        <item>Tauko, esim. wait 500ms, wait 2s tai wait 1m.</item>
+        <item>rainbow AIKA</item>
+        <item>Kaikki värit kerran, kukin AIKA, esim. rainbow 100ms.</item>
+        <item>repeat N:</item>
+        <item>Toistaa sen alle sisennetyt rivit N kertaa.</item>
+        <item>loop:</item>
+        <item>Toistaa sen alle sisennetyt rivit, kunnes painat Pysäytä. Sisällä pitää olla wait tai rainbow.</item>
+        <item># teksti</item>
+        <item>Muistiinpano. Valolle ei lähetetä mitään.</item>
+    </string-array>
+    <string name="script_syntax_example_intro">Sisennä toistettavat rivit kahdella välilyönnillä:</string>
+    <string name="script_syntax_example">"repeat 3:\n  color ff0000 100\n  wait 1s\n  off\n  wait 1s"</string>
 
     <!-- Settings. -->
     <string name="settings_title">Asetukset</string>

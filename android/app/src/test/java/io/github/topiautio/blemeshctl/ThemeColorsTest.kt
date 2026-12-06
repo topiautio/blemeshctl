@@ -73,6 +73,24 @@ class ThemeColorsTests {
     }
 
     @Test
+    fun blockTextIsReadable() {
+        // Blocks keep their night colours in the pure black theme.
+        val kinds = listOf("block_light", "block_time", "block_repeat", "block_effect", "block_note")
+        for ((mode, palette) in listOf("day" to day, "night" to night)) {
+            for (kind in kinds) {
+                // Accent is the Lisää tähän button at the bottom of a repeat.
+                for (text in listOf("text_primary", "text_secondary", "warning_text", "accent")) {
+                    val ratio = contrast(palette.getValue(text), palette.getValue(kind))
+                    assertTrue("$mode $text on $kind is only $ratio:1", ratio >= 4.5)
+                }
+                // The edge draws the block's icon and outline, which need 3:1.
+                val edge = contrast(palette.getValue("${kind}_edge"), palette.getValue(kind))
+                assertTrue("$mode ${kind}_edge on $kind is only $edge:1", edge >= 3.0)
+            }
+        }
+    }
+
+    @Test
     fun pureBlackReplacesEveryThemedBackground() {
         // A background attribute the pure black theme forgets stays dark green on black.
         val styles = parse(File(resources, "values/styles.xml")).getElementsByTagName("style")

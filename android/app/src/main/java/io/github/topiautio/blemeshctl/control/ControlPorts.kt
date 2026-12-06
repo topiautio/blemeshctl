@@ -80,6 +80,9 @@ interface ControlStore {
     /** The group the script editor runs on, or null for the last used light. */
     var scriptGroup: String?
 
+    /** Whether the script editor shows text rather than blocks. */
+    var scriptAsText: Boolean
+
     var pureBlack: Boolean
     var askedNotifications: Boolean
 
