@@ -51,7 +51,7 @@ class TimerService : Service() {
         notifications = getSystemService(NotificationManager::class.java)
         texts = TimerTexts(ResourceTextSource(this))
         wakeLock = TimerWakeLock.create(this)
-        createChannels()
+        createChannels(this)
         coordinator.registry.addListener(listener)
     }
 
@@ -175,39 +175,11 @@ class TimerService : Service() {
         notifications.notify(id, notification)
     }
 
-    @SuppressLint("MissingPermission")
-    private fun postFailure(message: String) {
-        if (!canNotify()) return
-        val notification = Notification.Builder(this, CHANNEL_RESULT)
-            .setSmallIcon(R.drawable.ic_stat_timer)
-            .setContentTitle(getString(R.string.timer_heading))
-            .setContentText(message)
-            .setAutoCancel(true)
-            .setContentIntent(openAppIntent())
-            .build()
-        notifications.notify(FAILURE_ID, notification)
-    }
+    private fun postFailure(message: String) = postNotice(this, FAILURE_ID, getString(R.string.timer_heading), message)
 
-    private fun canNotify(): Boolean =
-        Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
-            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+    private fun canNotify(): Boolean = canNotify(this)
 
-    private fun openAppIntent(): PendingIntent = PendingIntent.getActivity(
-        this,
-        0,
-        // Through the home screen, so Back from Automaatiot leads home and a running script carries on.
-        MainActivity.automationsIntent(this),
-        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-    )
-
-    private fun createChannels() {
-        notifications.createNotificationChannel(
-            NotificationChannel(CHANNEL_ONGOING, getString(R.string.timer_channel_ongoing), NotificationManager.IMPORTANCE_LOW),
-        )
-        notifications.createNotificationChannel(
-            NotificationChannel(CHANNEL_RESULT, getString(R.string.timer_channel_result), NotificationManager.IMPORTANCE_DEFAULT),
-        )
-    }
+    private fun openAppIntent(): PendingIntent = openAppIntent(this)
 
     companion object {
         const val ACTION_SCHEDULE = "io.github.topiautio.blemeshctl.action.SCHEDULE_TIMERS"
@@ -222,5 +194,45 @@ class TimerService : Service() {
         /** Intent that makes the service take over the specs queued in [TimerHub]. */
         fun scheduleIntent(context: Context): Intent =
             Intent(context, TimerService::class.java).setAction(ACTION_SCHEDULE)
+
+        /** The notification channels; also made before the service ever runs, for automation notices. */
+        fun createChannels(context: Context) {
+            val notifications = context.getSystemService(NotificationManager::class.java)
+            notifications.createNotificationChannel(
+                NotificationChannel(CHANNEL_ONGOING, context.getString(R.string.timer_channel_ongoing), NotificationManager.IMPORTANCE_LOW),
+            )
+            notifications.createNotificationChannel(
+                NotificationChannel(CHANNEL_RESULT, context.getString(R.string.timer_channel_result), NotificationManager.IMPORTANCE_DEFAULT),
+            )
+        }
+
+        /** Post a one-off result notice, such as an automation that could not run, when notifications are allowed. */
+        @SuppressLint("MissingPermission")
+        fun postNotice(context: Context, id: Int, title: String, text: String) {
+            if (!canNotify(context)) return
+            createChannels(context)
+            val notification = Notification.Builder(context, CHANNEL_RESULT)
+                .setSmallIcon(R.drawable.ic_stat_timer)
+                .setContentTitle(title)
+                .setContentText(text)
+                .setStyle(Notification.BigTextStyle().bigText(text))
+                .setAutoCancel(true)
+                .setCategory(Notification.CATEGORY_STATUS)
+                .setContentIntent(openAppIntent(context))
+                .build()
+            context.getSystemService(NotificationManager::class.java).notify(id, notification)
+        }
+
+        private fun canNotify(context: Context): Boolean =
+            Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+                context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+
+        private fun openAppIntent(context: Context): PendingIntent = PendingIntent.getActivity(
+            context,
+            0,
+            // Through the home screen, so Back from Automaatiot leads home and a running script carries on.
+            MainActivity.automationsIntent(context),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
     }
 }

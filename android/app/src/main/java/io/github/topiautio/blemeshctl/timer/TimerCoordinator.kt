@@ -16,6 +16,7 @@ class TimerCoordinator(val registry: TimerRegistry = TimerRegistry()) {
     private val pending = ArrayList<TimerSpec>()
     private val addressesById = HashMap<String, Set<String>>()
     private val notified = HashSet<String>()
+    private val quiet = HashSet<String>()
 
     fun enqueue(spec: TimerSpec) {
         synchronized(lock) { pending += spec }
@@ -40,6 +41,7 @@ class TimerCoordinator(val registry: TimerRegistry = TimerRegistry()) {
                 try {
                     val record = registry.schedule(scope, TimerRunner(senderFor(spec)), spec.request)
                     addressesById[record.id] = spec.target.addresses
+                    if (spec.quietWhenDone) quiet += record.id
                 } catch (exception: Exception) {
                     rejected += RejectedTimer(spec, exception)
                 }
@@ -56,9 +58,12 @@ class TimerCoordinator(val registry: TimerRegistry = TimerRegistry()) {
         locked
     }
 
-    /** Finished records that have not been returned before; each timer is reported once. */
+    /**
+     * Finished records that have not been returned before; each timer is reported once. A quiet
+     * timer that finished cleanly is never returned.
+     */
     fun takeFinished(records: List<TimerRecord>): List<TimerRecord> = synchronized(lock) {
-        records.filter { !it.state.isActive && notified.add(it.id) }
+        records.filter { !it.state.isActive && notified.add(it.id) && !(it.state == TimerState.DONE && it.id in quiet) }
     }
 }
 

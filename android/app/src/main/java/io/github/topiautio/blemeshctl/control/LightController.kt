@@ -660,12 +660,7 @@ class LightController(
         cancelWarmConnection()
         startOperation(null) {
             // The light accepts one connection, so release ours before the service takes over.
-            val locked = timerTarget.addresses
-            val main = mainLink
-            if (main != null && main.connectedAddress?.uppercase(Locale.ROOT)?.let { it in locked } == true) {
-                main.disconnect()
-            }
-            releaseGroupLinks(keep = groupLinks.keys.filter { it !in locked }.toSet())
+            releaseLights(timerTarget.addresses)
             try {
                 timers.schedule(spec)
                 postStatus(
@@ -683,6 +678,30 @@ class LightController(
             }
         }
         return true
+    }
+
+    /**
+     * Let go of connections to lights that a queued or running timer needs, as [scheduleTimer]
+     * does; for timers handed over elsewhere, such as an automation. Nothing happens while a
+     * command or script runs: it keeps its connection.
+     */
+    fun releaseTimerLights() {
+        if (busy) return
+        val locked = timers.lockedAddresses()
+        if (locked.isEmpty()) return
+        val warm = lastUsed?.let { it in locked } == true
+        val connected = connectedAddresses().any { it in locked }
+        if (!warm && !connected) return
+        if (warm) cancelWarmConnection()
+        startOperation(null) { releaseLights(locked) }
+    }
+
+    private suspend fun releaseLights(locked: Set<String>) {
+        val main = mainLink
+        if (main != null && main.connectedAddress?.uppercase(Locale.ROOT)?.let { it in locked } == true) {
+            main.disconnect()
+        }
+        releaseGroupLinks(keep = groupLinks.keys.filter { it !in locked }.toSet())
     }
 
     // --- Library -----------------------------------------------------------------------------------

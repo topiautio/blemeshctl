@@ -13,6 +13,12 @@ data class TimerTarget(val label: String, val lights: List<LightRef>, val isGrou
 
 /**
  * Everything the service needs to run one timer. Held in memory only: [credentials] are never
- * stored in a timer record or notification.
+ * stored in a timer record or notification. A [quietWhenDone] timer, such as an automation's run,
+ * posts a result notification only when it did not finish cleanly.
  */
-data class TimerSpec(val request: TimerRequest, val target: TimerTarget, val credentials: MeshCredentials)
+data class TimerSpec(
+    val request: TimerRequest,
+    val target: TimerTarget,
+    val credentials: MeshCredentials,
+    val quietWhenDone: Boolean = false,
+)
