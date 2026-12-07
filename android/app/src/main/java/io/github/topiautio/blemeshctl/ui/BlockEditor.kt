@@ -91,10 +91,13 @@ class BlockEditor(
         scroll.setOnDragListener { _, event -> onDrag(event) }
     }
 
-    /** Show [blocks] in place of the current ones, which cannot be undone. */
+    /**
+     * Show [blocks] in place of the current ones, which cannot be undone. The same blocks, as after
+     * a look at the text, keep the earlier changes undoable.
+     */
     fun load(blocks: List<Block>) {
+        if (blocks != this.blocks) history.clear()
         this.blocks = blocks
-        history.clear()
         render()
         onChange()
     }

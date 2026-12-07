@@ -318,6 +318,7 @@
         <item quantity="one">Skriptissä on yli %1$d rivi, joten se näytetään tekstinä.</item>
         <item quantity="other">Skriptissä on yli %1$d riviä, joten se näytetään tekstinä.</item>
     </plurals>
+    <string name="script_as_blocks">Skripti näytetään lohkoina.</string>
     <string name="script_not_blocks">Skriptiä ei voi näyttää lohkoina, ennen kuin virhe on korjattu. %1$s</string>
     <string name="undo">Kumoa</string>
 

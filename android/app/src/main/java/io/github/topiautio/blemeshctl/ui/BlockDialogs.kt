@@ -7,6 +7,7 @@ import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.text.InputFilter
 import android.text.InputType
+import android.text.method.DigitsKeyListener
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
@@ -117,8 +118,11 @@ class BlockDialogs(private val activity: Activity) {
     fun editDuration(title: Int, current: Long, presets: List<Long>, onChosen: (Long) -> Unit) {
         val amount = EditText(activity).apply {
             setHint(R.string.block_duration_hint)
-            // The keyboard offers the locale's decimal separator; a comma is read as a point.
-            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
+            // A decimal inputType alone drops a typed comma, so 1,5 would become 15; a comma is read as a point.
+            keyListener = DigitsKeyListener.getInstance("0123456789.,")
+            setRawInputType(InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
+            // A new amount replaces the old one instead of being typed in front of it.
+            setSelectAllOnFocus(true)
             filters = arrayOf(InputFilter.LengthFilter(12))
             isSingleLine = true
             minHeight = dp(48)

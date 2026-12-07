@@ -27,6 +27,7 @@ import io.github.topiautio.blemeshctl.color.HexColour
 import io.github.topiautio.blemeshctl.control.ControlState
 import io.github.topiautio.blemeshctl.control.ControlTarget
 import io.github.topiautio.blemeshctl.control.SharedPreferencesControlStore
+import io.github.topiautio.blemeshctl.control.StatusMessage
 import io.github.topiautio.blemeshctl.script.BleMeshScript
 import io.github.topiautio.blemeshctl.script.Block
 import io.github.topiautio.blemeshctl.script.ScriptBlocks
@@ -61,6 +62,9 @@ class ScriptActivity : BaseActivity() {
     private var asText = false
     private var ignoreModeChange = false
 
+    /** The error last shown about the text, to take back once the text reads as blocks. */
+    private var textError: StatusMessage? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_script)
@@ -89,7 +93,7 @@ class ScriptActivity : BaseActivity() {
         modeGroup.setOnCheckedChangeListener { _, checkedId ->
             if (ignoreModeChange) return@setOnCheckedChangeListener
             if (checkedId == R.id.blocksMode) {
-                showBlocks(editor.text.toString())
+                if (showBlocks(editor.text.toString())) leaveText()
             } else {
                 showText(ScriptBlocks.toText(blocks.blocks))
             }
@@ -167,8 +171,7 @@ class ScriptActivity : BaseActivity() {
             ScriptBlocks.fromText(text, SOURCE)
         } catch (exception: ScriptException) {
             showText(text)
-            controller.showError(ScriptException(getString(R.string.script_not_blocks, exception.message), exception.line))
-            selectLine(exception.line)
+            showTextError(ScriptException(getString(R.string.script_not_blocks, exception.message), exception.line))
             return false
         }
         if (ScriptBlocks.rows(read).size > MAX_BLOCK_ROWS) {
@@ -181,6 +184,20 @@ class ScriptActivity : BaseActivity() {
         blocks.load(read)
         showMode()
         return true
+    }
+
+    /** The text became blocks: the keyboard would only cover them, and its error no longer holds. */
+    private fun leaveText() {
+        getSystemService(InputMethodManager::class.java)?.hideSoftInputFromWindow(editor.windowToken, 0)
+        // Another message, such as a failed connection, stays.
+        if (textError != null && controller.state.status == textError) controller.postStatus(getString(R.string.script_as_blocks))
+        textError = null
+    }
+
+    private fun showTextError(error: ScriptException) {
+        controller.showError(error)
+        textError = controller.state.status
+        selectLine(error.line)
     }
 
     private fun showText(text: String) {
@@ -327,8 +344,7 @@ class ScriptActivity : BaseActivity() {
             // The whole script is checked before the first command is sent.
             BleMeshScript.parse(currentText(), SOURCE)
         } catch (exception: ScriptException) {
-            controller.showError(exception)
-            if (asText) selectLine(exception.line)
+            if (asText) showTextError(exception) else controller.showError(exception)
             return
         }
         if (!readyToSend()) return
