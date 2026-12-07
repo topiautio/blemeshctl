@@ -42,6 +42,12 @@ class ChoiceChips(
         chips.forEachIndexed { position, chip -> chip.isChecked = position == index }
         if (changed) onSelected(index, fromUser)
     }
+
+    /** Check none, for when the choice was made some other way. */
+    fun clear() {
+        selected = -1
+        chips.forEach { it.isChecked = false }
+    }
 }
 
 /**
@@ -72,6 +78,17 @@ class DurationChoice(
         get() = chips.selected == presets.size
 
     fun text(): String = if (custom) input.text.toString() else TimerPresets.value(presets[chips.selected])
+
+    /** Choose the preset for [seconds], or Muu… with [seconds] typed in. */
+    fun show(seconds: Long) {
+        val preset = presets.indexOf(seconds)
+        if (preset >= 0) {
+            chips.select(preset)
+        } else {
+            input.setText(TimerPresets.value(seconds))
+            chips.select(presets.size)
+        }
+    }
 
     /** Put [message] on the typed duration. False when a preset is chosen, so the caller shows it elsewhere. */
     fun showError(message: String): Boolean {

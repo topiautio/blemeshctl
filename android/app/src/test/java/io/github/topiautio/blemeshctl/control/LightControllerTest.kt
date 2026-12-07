@@ -126,6 +126,7 @@ private class FakeStore : ControlStore {
     override var brightness = 100
     override var script: String? = null
     override var scriptGroup: String? = null
+    override var scriptAsText = false
     override var pureBlack = false
     override var askedNotifications = false
     var remembered: RememberedLight? = null
@@ -486,6 +487,58 @@ class LightControllerTests {
 
         assertEquals(bench.texts.expect(R.string.timer_start_failed, "refused"), controller.state.status?.text)
         assertFalse(controller.state.busy)
+    }
+
+    @Test
+    fun aTimerQueuedElsewhereTakesItsLightFromTheApp() = runTest {
+        val bench = Bench()
+        val controller = bench.controller(this)
+        controller.send(ControlTarget.Light(A), QuickCommand.On)
+        advanceUntilIdle()
+        bench.events.clear()
+        // An automation's run, queued by the alarm rather than by this controller.
+        bench.timers.locked = setOf(A)
+
+        controller.releaseTimerLights()
+        advanceUntilIdle()
+
+        assertEquals(listOf("main disconnect"), bench.events)
+        assertEquals(LinkStatus.TIMER, controller.state.linkStatus(A))
+        assertFalse(controller.state.busy)
+        // The status no longer claims that the light is connected.
+        assertEquals(bench.texts.expect(R.string.automation_released_light, A), controller.state.status?.text)
+    }
+
+    @Test
+    fun releasingTimerLightsKeepsTheOtherGroupConnections() = runTest {
+        val bench = Bench().withGroup()
+        val controller = bench.controller(this)
+        controller.send(ControlTarget.Group(GROUP), QuickCommand.On)
+        advanceUntilIdle()
+        bench.events.clear()
+        bench.timers.locked = setOf(A)
+
+        controller.releaseTimerLights()
+        advanceUntilIdle()
+
+        assertEquals(listOf("group A shutdown"), bench.events)
+        assertEquals(setOf(B), controller.state.connected)
+    }
+
+    @Test
+    fun releasingTimerLightsLeavesUnrelatedConnectionsAlone() = runTest {
+        val bench = Bench()
+        val controller = bench.controller(this)
+        controller.send(ControlTarget.Light(A), QuickCommand.On)
+        advanceUntilIdle()
+        bench.events.clear()
+        bench.timers.locked = setOf(B)
+
+        controller.releaseTimerLights()
+        advanceUntilIdle()
+
+        assertTrue(bench.events.isEmpty())
+        assertEquals(setOf(A), controller.state.connected)
     }
 
     @Test

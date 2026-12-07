@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- A new timer: target, action, and the action's own settings. TimerActivity shows one section at a time. -->
+<!-- A new automation or timer, or an automation to edit: when, target, action, and the action's
+     own settings. TimerActivity shows the sections that apply. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
@@ -30,8 +31,9 @@
             android:layout_height="wrap_content"
             android:layout_marginStart="4dp"
             android:layout_weight="1"
+            android:id="@+id/formTitle"
             android:accessibilityHeading="true"
-            android:text="@string/new_timer"
+            android:text="@string/new_automation"
             android:textAppearance="@style/TextAppearance.BleMeshCtl.Title"
             tools:targetApi="p" />
     </LinearLayout>
@@ -54,6 +56,153 @@
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:accessibilityHeading="true"
+                android:paddingStart="4dp"
+                android:paddingEnd="4dp"
+                android:text="@string/timer_when_label"
+                android:textAppearance="@style/TextAppearance.BleMeshCtl.Section"
+                tools:targetApi="p" />
+
+            <!-- Hidden while an automation is edited: it stays at a time of day. -->
+            <RadioGroup
+                android:id="@+id/whenGroup"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:background="@drawable/bg_segment_group"
+                android:orientation="horizontal"
+                android:padding="3dp">
+
+                <RadioButton
+                    android:id="@+id/whenTime"
+                    style="@style/Widget.BleMeshCtl.Segment"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:checked="true"
+                    android:text="@string/timer_when_time" />
+
+                <RadioButton
+                    android:id="@+id/whenDelay"
+                    style="@style/Widget.BleMeshCtl.Segment"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="@string/timer_when_delay" />
+            </RadioGroup>
+
+            <!-- At a time of day: saved as an automation, once or on the chosen days. -->
+            <LinearLayout
+                android:id="@+id/timeSection"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical">
+
+                <Button
+                    android:id="@+id/timeButton"
+                    style="@style/Widget.BleMeshCtl.Button"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:drawableStart="@drawable/ic_clock"
+                    android:fontFamily="monospace"
+                    android:textSize="20sp" />
+
+                <TextView
+                    android:id="@+id/sunriseTimeNote"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:paddingStart="4dp"
+                    android:paddingEnd="4dp"
+                    android:text="@string/timer_sunrise_time_note"
+                    android:textAppearance="@style/TextAppearance.BleMeshCtl.Caption"
+                    android:visibility="gone" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="20dp"
+                    android:accessibilityHeading="true"
+                    android:paddingStart="4dp"
+                    android:paddingEnd="4dp"
+                    android:text="@string/automation_repeat_label"
+                    android:textAppearance="@style/TextAppearance.BleMeshCtl.Section"
+                    tools:targetApi="p" />
+
+                <io.github.topiautio.blemeshctl.ui.FlowLayout
+                    android:id="@+id/repeatChips"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp" />
+
+                <!-- TimerActivity adds a toggle per weekday, Monday first, of equal width so that the week fits on one row. -->
+                <LinearLayout
+                    android:id="@+id/dayChips"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:baselineAligned="false"
+                    android:orientation="horizontal" />
+
+                <LinearLayout
+                    android:id="@+id/exactAlarmNote"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:orientation="vertical"
+                    android:visibility="gone">
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:paddingStart="4dp"
+                        android:paddingEnd="4dp"
+                        android:text="@string/automation_exact_alarm_note"
+                        android:textAppearance="@style/TextAppearance.BleMeshCtl.Caption"
+                        android:textColor="@color/warning_text" />
+
+                    <Button
+                        android:id="@+id/exactAlarmButton"
+                        style="@style/Widget.BleMeshCtl.Button"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:text="@string/automation_exact_alarm_allow" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <!-- After a delay: a timer in the background service, gone after a restart. -->
+            <LinearLayout
+                android:id="@+id/delaySection"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:visibility="gone">
+
+                <io.github.topiautio.blemeshctl.ui.FlowLayout
+                    android:id="@+id/delayChips"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp" />
+
+                <EditText
+                    android:id="@+id/delayInput"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:hint="@string/timer_delay_hint"
+                    android:importantForAutofill="no"
+                    android:inputType="text|textNoSuggestions"
+                    android:minHeight="48dp"
+                    android:singleLine="true"
+                    android:visibility="gone" />
+            </LinearLayout>
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="24dp"
                 android:accessibilityHeading="true"
                 android:labelFor="@+id/targetSpinner"
                 android:paddingStart="4dp"
@@ -97,41 +246,85 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp" />
 
-            <!-- Päälle, Pois, Kohtaus and Himmennys run after a delay; an Auringonnousu ends at a wake time. -->
+            <!-- Väri shows the colour and the brightness; Valkoinen only the brightness. -->
             <LinearLayout
-                android:id="@+id/delaySection"
+                android:id="@+id/colourSection"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:orientation="vertical">
+                android:orientation="vertical"
+                android:visibility="gone">
+
+                <LinearLayout
+                    android:id="@+id/colourPicker"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="20dp"
+                        android:accessibilityHeading="true"
+                        android:paddingStart="4dp"
+                        android:paddingEnd="4dp"
+                        android:text="@string/timer_fade_colour_label"
+                        android:textAppearance="@style/TextAppearance.BleMeshCtl.Section"
+                        tools:targetApi="p" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal"
+                        android:paddingStart="4dp"
+                        android:paddingEnd="0dp">
+
+                        <View
+                            android:id="@+id/colourSwatch"
+                            android:layout_width="32dp"
+                            android:layout_height="32dp"
+                            android:importantForAccessibility="no" />
+
+                        <TextView
+                            android:id="@+id/colourHex"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="10dp"
+                            android:layout_weight="1"
+                            android:fontFamily="monospace"
+                            android:textAppearance="@style/TextAppearance.BleMeshCtl" />
+
+                        <Button
+                            android:id="@+id/colourChangeButton"
+                            style="@style/Widget.BleMeshCtl.Button"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:contentDescription="@string/change_timer_colour_description"
+                            android:text="@string/change_colour" />
+                    </LinearLayout>
+                </LinearLayout>
 
                 <TextView
+                    android:id="@+id/brightnessLabel"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="20dp"
                     android:accessibilityHeading="true"
+                    android:labelFor="@+id/brightnessSeek"
                     android:paddingStart="4dp"
                     android:paddingEnd="4dp"
-                    android:text="@string/timer_delay_label"
+                    android:text="@string/brightness_initial"
                     android:textAppearance="@style/TextAppearance.BleMeshCtl.Section"
                     tools:targetApi="p" />
 
-                <io.github.topiautio.blemeshctl.ui.FlowLayout
-                    android:id="@+id/delayChips"
+                <SeekBar
+                    android:id="@+id/brightnessSeek"
                     android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp" />
-
-                <EditText
-                    android:id="@+id/delayInput"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
+                    android:layout_height="48dp"
                     android:layout_marginTop="4dp"
-                    android:hint="@string/timer_delay_hint"
-                    android:importantForAutofill="no"
-                    android:inputType="text|textNoSuggestions"
-                    android:minHeight="48dp"
-                    android:singleLine="true"
-                    android:visibility="gone" />
+                    android:max="100"
+                    android:min="1" />
             </LinearLayout>
 
             <LinearLayout
@@ -334,26 +527,6 @@
                     android:accessibilityHeading="true"
                     android:paddingStart="4dp"
                     android:paddingEnd="4dp"
-                    android:text="@string/timer_wake_label"
-                    android:textAppearance="@style/TextAppearance.BleMeshCtl.Section"
-                    tools:targetApi="p" />
-
-                <Button
-                    android:id="@+id/wakeButton"
-                    style="@style/Widget.BleMeshCtl.Button"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
-                    android:drawableStart="@drawable/ic_clock"
-                    android:fontFamily="monospace" />
-
-                <TextView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="20dp"
-                    android:accessibilityHeading="true"
-                    android:paddingStart="4dp"
-                    android:paddingEnd="4dp"
                     android:text="@string/timer_duration_label"
                     android:textAppearance="@style/TextAppearance.BleMeshCtl.Section"
                     tools:targetApi="p" />
@@ -417,15 +590,25 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="16dp"
                 android:drawableStart="@drawable/ic_clock"
-                android:text="@string/timer_schedule" />
+                android:text="@string/automation_save" />
+
+            <Button
+                android:id="@+id/deleteButton"
+                style="@style/Widget.BleMeshCtl.Button.Destructive"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:text="@string/automation_delete"
+                android:visibility="gone" />
 
             <TextView
+                android:id="@+id/caveatText"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="12dp"
                 android:paddingStart="4dp"
                 android:paddingEnd="4dp"
-                android:text="@string/automations_caveat"
+                android:text="@string/automation_caveat_form"
                 android:textAppearance="@style/TextAppearance.BleMeshCtl.Caption" />
         </LinearLayout>
     </ScrollView>

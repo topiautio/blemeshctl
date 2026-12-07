@@ -208,12 +208,7 @@ abstract class BaseActivity : Activity() {
             controller.settings.askedNotifications
 
     /** A small rounded colour sample with an outline, so white stays visible on a white card. */
-    protected fun swatch(rgb: Int, radiusDp: Int): GradientDrawable = GradientDrawable().apply {
-        shape = GradientDrawable.RECTANGLE
-        cornerRadius = dp(radiusDp).toFloat()
-        setColor(OPAQUE or rgb)
-        setStroke(dp(1).coerceAtLeast(1), getColor(R.color.text_secondary))
-    }
+    protected fun swatch(rgb: Int, radiusDp: Int): GradientDrawable = swatchDrawable(this, rgb, radiusDp)
 
     /** Colour the [part] of [text] that tells the connection status. */
     protected fun toned(part: String, text: String, tone: ControlTexts.Tone): CharSequence {
@@ -251,6 +246,5 @@ abstract class BaseActivity : Activity() {
         const val REQUEST_OPEN_SCRIPT = 102
         const val REQUEST_NOTIFICATIONS = 103
         private const val REFRESH_MILLIS = 15_000L
-        private const val OPAQUE = 0xFF000000.toInt()
     }
 }

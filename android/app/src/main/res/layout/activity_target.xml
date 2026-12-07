@@ -63,9 +63,11 @@
         android:layout_weight="1"
         android:fillViewport="true">
 
+        <!-- Focusable so the colour code field is not focused, with the keyboard up, when the screen opens. -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:focusableInTouchMode="true"
             android:orientation="vertical"
             android:paddingStart="16dp"
             android:paddingTop="12dp"
@@ -190,9 +192,11 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
+                        android:labelFor="@+id/colourHexInput"
                         android:text="@string/selected_colour"
                         android:textAppearance="@style/TextAppearance.BleMeshCtl.Caption" />
 
+                    <!-- The code is typed here; TargetActivity sends it once it is complete. -->
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
@@ -202,16 +206,31 @@
 
                         <View
                             android:id="@+id/colourSwatch"
-                            android:layout_width="40dp"
-                            android:layout_height="40dp"
+                            android:layout_width="36dp"
+                            android:layout_height="36dp"
                             android:contentDescription="@string/selected_colour_preview" />
 
                         <TextView
-                            android:id="@+id/colourHex"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:layout_marginStart="10dp"
+                            android:layout_marginStart="8dp"
                             android:fontFamily="monospace"
+                            android:importantForAccessibility="no"
+                            android:text="@string/colour_hash"
+                            android:textAppearance="@style/TextAppearance.BleMeshCtl" />
+
+                        <EditText
+                            android:id="@+id/colourHexInput"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:fontFamily="monospace"
+                            android:imeOptions="actionDone"
+                            android:importantForAutofill="no"
+                            android:inputType="textNoSuggestions|textCapCharacters"
+                            android:maxLines="1"
+                            android:minHeight="48dp"
+                            android:saveEnabled="false"
                             android:textAppearance="@style/TextAppearance.BleMeshCtl" />
                     </LinearLayout>
 

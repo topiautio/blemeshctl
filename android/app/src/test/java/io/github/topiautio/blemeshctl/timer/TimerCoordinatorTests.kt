@@ -60,6 +60,21 @@ class TimerCoordinatorTests {
     }
 
     @Test
+    fun aQuietTimerIsReportedOnlyWhenItDidNotFinishCleanly() = runTest {
+        coordinator.enqueue(spec("off\n", "AA:BB").copy(quietWhenDone = true))
+        coordinator.enqueue(spec("on\n", "CC:DD").copy(quietWhenDone = true))
+        coordinator.enqueue(spec("on\n", "EE:FF"))
+        coordinator.drain(this) { FakeSender() }
+        advanceUntilIdle()
+        val records = registry.list()
+        assertTrue(records.all { it.state == TimerState.DONE })
+        // The second quiet timer is made to look failed: only it and the ordinary timer are reported.
+        val finished = records.map { if (it.id == "id0002") it.copy(state = TimerState.FAILED) else it }
+        assertEquals(listOf("id0002", "id0003"), coordinator.takeFinished(finished).map { it.id }.sorted())
+        assertTrue(coordinator.takeFinished(finished).isEmpty())
+    }
+
+    @Test
     fun finishedTimersAreReportedOnce() {
         val done = TimerRecord("a", "d", "t", TimerState.DONE, 0, 0, finishedAtMillis = 1)
         val active = TimerRecord("b", "d", "t", TimerState.RUNNING, 0, 0)

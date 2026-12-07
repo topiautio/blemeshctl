@@ -6,8 +6,8 @@ import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.ceil
 
-/** Raised when a light-control script cannot be read or validated. */
-class ScriptException(message: String) : IllegalArgumentException(message)
+/** Raised when a light-control script cannot be read or validated; [line] is the source line, when one is to blame. */
+class ScriptException(message: String, val line: Int? = null) : IllegalArgumentException(message)
 
 sealed interface ScriptStep {
     val line: Int
@@ -35,6 +35,14 @@ data class RainbowStep(override val line: Int, val milliseconds: Long) : ScriptS
 /** A finite or endless block of script steps. */
 data class LoopStep(override val line: Int, val count: Int?, val body: List<ScriptStep>) : ScriptStep
 
+/** One non-blank, non-comment source line on its own, as [BleMeshScript.parseLine] reads it. */
+sealed interface ScriptLine {
+    /** `repeat N:` with its count, or `loop:` with none. */
+    data class Header(val count: Int?) : ScriptLine
+
+    data class Instruction(val step: ScriptStep) : ScriptLine
+}
+
 /**
  * Parser and executor for the same `.blemesh` language as the command-line tool.
  *
@@ -56,6 +64,25 @@ object BleMeshScript {
 
     /** Parse and validate an entire script before it can send any command. */
     fun parse(text: String, source: String = "<script>"): List<ScriptStep> = Parser(text, source).parse()
+
+    /**
+     * Read one instruction or block header, [text] without its indentation, with exactly the rules
+     * and messages of [parse]. The block editor uses it to accept the same syntax line by line.
+     */
+    fun parseLine(text: String, source: String, line: Int): ScriptLine {
+        val parser = Parser("", source)
+        // Indentation is stripped as parse strips it, so the editor accepts exactly the same lines.
+        val sourceLine = SourceLine(line, 0, text.trimStart(' ', '\t').trimEnd())
+        val (isLoop, count) = parser.parseLoopHeader(sourceLine)
+        return if (isLoop) ScriptLine.Header(count) else ScriptLine.Instruction(parser.parseInstruction(sourceLine))
+    }
+
+    /** A `wait` or `rainbow` duration such as `250ms`, `1.5s` or `2m` in whole milliseconds, or null when invalid. */
+    fun durationMillis(text: String): Long? = try {
+        Parser("", "").parseDuration(text.trim(), SourceLine(0, 0, text))
+    } catch (exception: ScriptException) {
+        null
+    }
 
     /**
      * Run a previously validated program in source order.
@@ -173,7 +200,7 @@ object BleMeshScript {
             return ParseResult(steps, index)
         }
 
-        private fun parseLoopHeader(line: SourceLine): Pair<Boolean, Int?> {
+        fun parseLoopHeader(line: SourceLine): Pair<Boolean, Int?> {
             if (line.text == "loop:") return true to null
             if (line.text == "loop" || line.text.startsWith("loop ")) {
                 throw error(line, "loop blocks must be written as 'loop:'")
@@ -196,7 +223,7 @@ object BleMeshScript {
             return false to null
         }
 
-        private fun parseInstruction(line: SourceLine): ScriptStep {
+        fun parseInstruction(line: SourceLine): ScriptStep {
             val words = line.text.split(WHITESPACE)
             return when (val instruction = words.first()) {
                 "on" -> {
@@ -289,7 +316,7 @@ object BleMeshScript {
         }
 
         /** Return a positive duration in whole milliseconds, rounding fractions up. */
-        private fun parseDuration(value: String, line: SourceLine): Long {
+        fun parseDuration(value: String, line: SourceLine): Long {
             var number = value.lowercase(Locale.ROOT)
             var multiplier = 1000.0
             for ((suffix, suffixMultiplier) in listOf("ms" to 1.0, "s" to 1000.0, "m" to 60_000.0)) {
@@ -321,13 +348,13 @@ object BleMeshScript {
                 if (step !is LoopStep) continue
                 validateLoops(step.body)
                 if (step.count == null && !containsDelay(step.body)) {
-                    throw ScriptException("$source:${step.line}: an endless loop needs at least one wait command")
+                    throw ScriptException("$source:${step.line}: an endless loop needs at least one wait command", step.line)
                 }
             }
         }
 
         private fun error(line: SourceLine, message: String): ScriptException =
-            ScriptException("$source:${line.number}: $message")
+            ScriptException("$source:${line.number}: $message", line.number)
     }
 }
 

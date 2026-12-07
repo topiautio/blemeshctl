@@ -128,6 +128,40 @@ class ScriptParserTests {
     }
 }
 
+class ScriptLineTests {
+    @Test
+    fun readsOneLineWithTheRulesOfAWholeScript() {
+        assertEquals(ScriptLine.Header(3), BleMeshScript.parseLine("repeat 3:", "x", 1))
+        assertEquals(ScriptLine.Header(null), BleMeshScript.parseLine("  loop:", "x", 1))
+        val colour = BleMeshScript.parseLine("color ff8800 40  ", "x", 7) as ScriptLine.Instruction
+        assertEquals(parametersOf("color ff8800 40"), (colour.step as LightCommand).parameters.toList())
+        assertEquals(7, colour.step.line)
+
+        val error = assertThrows(ScriptException::class.java) { BleMeshScript.parseLine("colour ff0000", "editor.blemesh", 4) }
+        assertEquals("editor.blemesh:4: unknown instruction 'colour'", error.message)
+        assertEquals(4, error.line)
+    }
+
+    @Test
+    fun errorsNameTheirLine() {
+        assertEquals(3, assertThrows(ScriptException::class.java) { BleMeshScript.parse("on\n\nbad") }.line)
+        assertEquals(1, assertThrows(ScriptException::class.java) { BleMeshScript.parse("loop:\n  on") }.line)
+        // Some errors are about the whole script, not one line.
+        assertNull(assertThrows(ScriptException::class.java) { BleMeshScript.parse("wait 1s") }.line)
+    }
+
+    @Test
+    fun readsDurationsOnTheirOwn() {
+        assertEquals(250L, BleMeshScript.durationMillis("250ms"))
+        assertEquals(1500L, BleMeshScript.durationMillis(" 1.5s "))
+        assertEquals(120_000L, BleMeshScript.durationMillis("2m"))
+        assertEquals(1000L, BleMeshScript.durationMillis("1"))
+        for (bad in listOf("", "0", "-1s", "soon", "1h", "NaNs", "Infinitym")) assertNull(bad, BleMeshScript.durationMillis(bad))
+    }
+
+    private fun parametersOf(text: String): List<Byte> = (BleMeshScript.parse(text).single() as LightCommand).parameters.toList()
+}
+
 class ScriptExecutorTests {
     @Test
     fun rainbowVisitsEverySaturatedHue() = runTest {

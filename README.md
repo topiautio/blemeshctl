@@ -443,8 +443,10 @@ Tap a card to open the light's or group's own screen: **Päälle** and **Pois**,
 **Väri** (a colour wheel) or **Valkoinen** (neutral white, the same white-LED
 command as the CLI's `white`), brightness, scenes, and actions. A colour is
 sent when you lift your finger from the wheel and the brightness when you
-release the slider. **Katkaise yhteys** in the ⋮ menu closes the app's
-connections without changing the lights.
+release the slider. The colour code next to the wheel can also be typed as six
+hex digits such as `FF8800`: a complete code moves the wheel at once and is
+sent when you press Done or stop typing for a moment. **Katkaise yhteys** in
+the ⋮ menu closes the app's connections without changing the lights.
 
 **Lue tila** on a light's screen asks the light for its status and shows what
 it reports, with the time it asked, for example *Valo ilmoitti klo 14.32:
@@ -483,37 +485,85 @@ The CLI and the app keep separate name and scene stores. The app opens one
 connection per member; that worked on a phone with two lights, whereas the CLI
 relays through one connection.
 
-**Automaatiot**, at the bottom of the home screen, holds the timers and the
-scripts. **Oma skripti** opens the script editor with your own script, and the
-two bundled examples and **Avaa tiedosto…** (a text file of up to 262,144
-characters) open in it too; the editor asks before replacing a script of your
-own. Choose a light or group and tap **Aja skripti**: the whole script is
-validated before the first command is sent. A running script or scene is shown
-at the bottom of every screen with **Pysäytä**. It keeps running while you move
-between screens and stops when you close the app's last screen; scripts are not
-kept running in the background, so use a timer for that.
+**Automaatiot**, at the bottom of the home screen, holds the automations, the
+timers and the scripts. **Oma skripti** opens the script editor with your own
+script, and the two bundled examples and **Avaa tiedosto…** (a text file of up
+to 262,144 characters) open in it too; the editor asks before replacing a
+script of your own. Choose a light or group and tap **Aja skripti**: the whole
+script is validated before the first command is sent. A running script or scene
+is shown at the bottom of every screen with **Pysäytä**. It keeps running while
+you move between screens and stops when you close the app's last screen;
+scripts are not kept running in the background, so use a timer or an
+automation for that.
+
+The editor opens on **Lohkot**, where a script is built from blocks instead of
+typed. **Lisää toiminto** lists the blocks (Päälle, Pois, Väri, Valkoinen,
+Odota, Toista, Toista ikuisesti, Sateenkaari and Muistiinpano), each with a line
+on what it does. Tap a value such as a colour, brightness, duration or repeat
+count to change it. Drag a block by its handle, or use its ⋮ menu to add a
+block below it or to move, copy or delete it; **Kumoa** undoes any change. What
+would stop the script from running, such as a repeat with nothing inside, is
+shown in Finnish on the block. **Teksti** shows the same `.blemesh` text, with a
+row of buttons that insert a ready-made line below the cursor, **Ohje** for the
+syntax, and the failing line selected after an error. Blocks are read from and
+written back to that text, so the script language is unchanged, but blank lines
+and the ignored kelvin value of `white 4600K` do not survive a round trip
+through **Lohkot**.
+
+**Uusi automaatio** in Automaatiot runs an action at a time of day, once or on
+chosen weekdays: **Kerran**, **Joka päivä**, **Arkisin**, **Viikonloppuisin**,
+or any days ticked under **Toista**. For example, a warm colour on weekdays at
+19:00, or a sunrise every morning. The actions are **Päälle**, **Pois**,
+**Väri** or **Valkoinen** at a chosen brightness, a saved **Kohtaus**,
+**Himmennys** and **Auringonnousu** (both below). Each automation is a card
+with its time, action, days, target and next run, and a switch that turns it
+on or off; tap the card to edit or delete it. An automation set to **Kerran**
+turns itself off after it has run.
+
+Automations are kept in the app's private storage and survive a restart. One
+alarm wakes the app for the next run, and it is set again after a restart, an
+app update, or a change of clock or time zone. When the time comes, the run is
+an ordinary timer in the background service described below, so it appears
+among the timers; it posts a result notification only if it did not finish
+cleanly, for example when a light could not be reached. A scene or group
+deleted since the automation was saved is reported in a notification instead.
+
+Automations need exact alarms, **Herätykset ja muistutukset** in Android's
+settings. Android 12 and newer let you refuse them, and on Android 14 and newer
+a new install has them off until you allow them; Automaatiot and the form then
+show a note with a button to the setting. Without exact alarms Android may run
+an automation late, or refuse to start it while the app is closed; the app then
+posts a notification. A run more than an hour late is skipped. Force-stopping
+the app cancels its alarm until the app is opened again; a run less than an hour
+late is then made at once.
 
 **Uusi ajastin** in Automaatiot, or **Ajasta…** on a light's or group's screen,
-schedules a command: **Päälle**, **Pois**, a saved **Kohtaus**, or a
-**Himmennys** (a brightness fade that ends with the light switched off, or at a
-chosen percentage). Pick a delay of 15 or 30 minutes, 1 or 2 hours, or choose
-**Muu…** and enter it as `30s`, `20m`, `2h` or `1h30m` (1 second to 24 hours);
-a fade's length is picked the same way. A fade needs a colour source because
-lights cannot report their current state: a colour picked with the wheel, or
-the white LEDs. The generated fade matches the CLI's `fade`, step for step.
+opens the same form with **Viiveen jälkeen** chosen: the action runs once after
+a delay, and **Kellonaikana** turns the form into a new automation. A timer has
+the same actions as an automation except **Auringonnousu**, which ends at a time
+of day. **Väri** and **Valkoinen** switch the light on first, like a saved
+scene. **Himmennys** is a brightness fade that ends with the light switched off,
+or at a chosen percentage. Pick a delay of 15 or 30 minutes, 1 or 2 hours, or
+choose **Muu…** and enter it as `30s`, `20m`, `2h` or `1h30m` (1 second to 24
+hours); a fade's length is picked the same way. A fade needs a colour source
+because lights cannot report their current state: a colour picked with the
+wheel, or the white LEDs. The generated fade matches the CLI's `fade`, step for
+step.
 
-**Auringonnousu** is a wake-up ramp like the CLI's `sunrise`: pick the wake time
-and a length of 15, 30 (the default), 45 or 60 minutes, or 1 minute to 6 hours
-with **Muu…**. The ramp ends at the next occurrence of that time, so it has no
-delay. If less time than the length remains, the ramp is shortened; with under
-a minute left it is refused. The light stays on afterwards at the warm RGB colour `ffb060`. The
+**Auringonnousu** is a wake-up ramp like the CLI's `sunrise`, saved as an
+automation: its time is the wake time, and the ramp of 15, 30 (the default), 45
+or 60 minutes, or 1 minute to 6 hours with **Muu…**, starts that much earlier.
+If the ramp starts late, for example because the automation was saved during
+it, it is shortened to end at the wake time; with under a minute left it is
+skipped. The light stays on afterwards at the warm RGB colour `ffb060`. The
 program matches the CLI's `sunrise` exactly (checked against shared test
-vectors). Keep a backup alarm: it is lost if the phone restarts or the app is
-force-stopped.
+vectors). Keep a backup alarm: the app cannot see whether the light really
+came on.
 
-Automaatiot shows each timer as a card with its state (odottaa, käynnissä,
-valmis, osittain, epäonnistui or peruttu), its progress while it runs, and
-**Peruuta** while it is active; **Tyhjennä valmiit** removes the finished ones.
+Automaatiot shows each timer, and each automation's run, as a card with its
+state (odottaa, käynnissä, valmis, osittain, epäonnistui or peruttu), its
+progress while it runs, and **Peruuta** while it is active; **Tyhjennä
+valmiit** removes the finished ones.
 Timers run in a foreground service, so they continue with the app closed and
 the screen off. The ongoing notification shows the number of active timers and
 a **Peruuta kaikki** action; each finished timer posts a result notification,
@@ -523,14 +573,16 @@ tries the later ones, and retries the final `off` up to three times. A result
 of done means the lights accepted the writes; the app does not confirm the
 physical state.
 
-Timers are kept in memory only: they are lost if the phone restarts or the app
-is force-stopped. A light accepts one Bluetooth connection at a time, so while a
-timer targets a light the app releases its own connection to it, does not
-reconnect until the timer has finished, and marks the light's card as in use by
-a timer. Commands sent by hand to that light in the meantime may interfere with
-the timer. Timers were checked with the screen off and with the phone forced
-into deep idle while on USB power; a long wait on battery, where the CPU can
-truly suspend, may fire late.
+Timers, including an automation's run once it has started, are kept in memory
+only: they are lost if the phone restarts or the app is force-stopped. A light
+accepts one Bluetooth connection at a time, so while a timer targets a light the
+app releases its own connection to it, does not reconnect until the timer has
+finished, and marks the light's card as in use by a timer. Commands sent by hand
+to that light in the meantime may interfere with the timer. Timers were checked
+with the screen off and with the phone forced into deep idle while on USB power;
+a long wait on battery, where the CPU can truly suspend, may fire late.
+Automations, and the colour and white actions, are so far covered only by unit
+tests, not by a run on a phone.
 
 ### Quick-settings tile and home-screen widget
 
@@ -577,7 +629,9 @@ which Android requires for Bluetooth scanning. Timers add the foreground-service
 permissions (`FOREGROUND_SERVICE` and `FOREGROUND_SERVICE_CONNECTED_DEVICE`),
 `POST_NOTIFICATIONS` on Android 13 and newer for the timer notifications (timers
 still run if you decline), and `WAKE_LOCK`, which keeps the CPU awake only while
-a timer is sending commands.
+a timer is sending commands and for a few seconds after an automation's alarm.
+Automations add `SCHEDULE_EXACT_ALARM` (see above) and `RECEIVE_BOOT_COMPLETED`,
+which sets their alarm again after a restart.
 
 Signed APKs are attached to GitHub Releases whose tags start with `android-v`,
 for example `android-v0.5.0`. These releases are not marked as latest, so the

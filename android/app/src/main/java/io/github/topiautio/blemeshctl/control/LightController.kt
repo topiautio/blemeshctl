@@ -660,12 +660,7 @@ class LightController(
         cancelWarmConnection()
         startOperation(null) {
             // The light accepts one connection, so release ours before the service takes over.
-            val locked = timerTarget.addresses
-            val main = mainLink
-            if (main != null && main.connectedAddress?.uppercase(Locale.ROOT)?.let { it in locked } == true) {
-                main.disconnect()
-            }
-            releaseGroupLinks(keep = groupLinks.keys.filter { it !in locked }.toSet())
+            releaseLights(timerTarget.addresses)
             try {
                 timers.schedule(spec)
                 postStatus(
@@ -683,6 +678,36 @@ class LightController(
             }
         }
         return true
+    }
+
+    /**
+     * Let go of connections to lights that a queued or running timer needs, as [scheduleTimer]
+     * does; for timers handed over elsewhere, such as an automation. Nothing happens while a
+     * command or script runs: it keeps its connection.
+     */
+    fun releaseTimerLights() {
+        if (busy) return
+        val locked = timers.lockedAddresses()
+        if (locked.isEmpty()) return
+        val warm = lastUsed?.let { it in locked } == true
+        val connected = connectedAddresses().any { it in locked }
+        if (!warm && !connected) return
+        if (warm) cancelWarmConnection()
+        // Read before the links go, so the status names what was let go.
+        val released = (listOfNotNull(lastUsed) + connectedAddresses()).distinct().filter { it in locked }
+        startOperation(null) {
+            releaseLights(locked)
+            // The last status may still promise an open connection.
+            postStatus(texts.get(R.string.automation_released_light, released.joinToString { displayName(it) }))
+        }
+    }
+
+    private suspend fun releaseLights(locked: Set<String>) {
+        val main = mainLink
+        if (main != null && main.connectedAddress?.uppercase(Locale.ROOT)?.let { it in locked } == true) {
+            main.disconnect()
+        }
+        releaseGroupLinks(keep = groupLinks.keys.filter { it !in locked }.toSet())
     }
 
     // --- Library -----------------------------------------------------------------------------------

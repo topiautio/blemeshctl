@@ -34,13 +34,14 @@
     <string name="stop_script">Pysäytä</string>
     <string name="subtitle">Legacy Telink -valon suora BLE-ohjaus</string>
     <string name="timer_heading">Ajastin</string>
-    <string name="timer_help">Ajastin ajetaan taustapalvelussa, joten sovelluksen voi sulkea ja näytön sammuttaa. Ajastimet eivät säily, jos puhelin käynnistetään uudelleen tai sovellus lopetetaan väkisin. Valo hyväksyy vain yhden yhteyden: kun kohteen ajastin on aktiivinen, sovellus vapauttaa kohteen valojen yhteydet eikä avaa niitä itse uudelleen. Jos lähetät samalle valolle komentoja käsin ajastimen aikana, ne voivat häiritä ajastimen lähetystä.</string>
+    <string name="timer_help">Automaatio ajetaan valittuna kellonaikana kerran tai valittuina viikonpäivinä, ja se säilyy, vaikka puhelin käynnistetään uudelleen. Jos sovellus pysäytetään väkisin, Android peruu sen hälytykset: automaatiot jatkuvat, kun avaat sovelluksen. Ilman Herätykset ja muistutukset -lupaa Android voi ajaa automaation myöhässä tai jättää sen käynnistämättä, kun sovellus on suljettu. Yli tunnin myöhässä olevaa ajoa ei tehdä. Auringonnousu alkaa keston verran ennen valittua aikaa; jos se pääsee alkamaan myöhässä, se lyhenee.\n\nAjastin ajetaan kerran viiveen jälkeen. Ajastimet ja automaatioiden ajot toimivat taustapalvelussa, joten sovelluksen voi sulkea ja näytön sammuttaa. Ajastimet eivät säily, jos puhelin käynnistetään uudelleen tai sovellus lopetetaan väkisin.\n\nValo hyväksyy vain yhden yhteyden: kun kohteen ajastin on aktiivinen, sovellus vapauttaa kohteen valojen yhteydet eikä avaa niitä itse uudelleen. Jos lähetät samalle valolle komentoja käsin samaan aikaan, ne voivat häiritä ajastimen lähetystä.</string>
     <string name="timer_action_scene">Kohtaus</string>
     <string name="timer_action_fade">Himmennys</string>
     <string name="timer_action_sunrise">Auringonnousu</string>
     <string name="timer_sunrise_duration_hint">Kesto (1 min – 6 h, oletus 30m)</string>
     <string name="timer_sunrise_help">Valo himmenee syvänpunaisesta lämpimän valkoiseen ja saavuttaa täyden kirkkauden herätysaikana. Valo jää päälle. Muista pitää myös varaherätys.</string>
     <string name="timer_desc_sunrise">Auringonnousu %1$s, valmis %2$s</string>
+    <string name="timer_desc_sunrise_short">Auringonnousu %1$s</string>
     <string name="timer_error_time">Anna aika muodossa HH:MM, esim. 07:00.</string>
     <string name="timer_error_sunrise_range">Auringonnousun kesto on 1 min – 6 h.</string>
     <string name="timer_error_too_close">Herätysaikaan on alle minuutti. Valitse myöhäisempi aika tai lyhyempi kesto.</string>
@@ -56,6 +57,8 @@
     <string name="timer_fade_to_off">pois</string>
     <string name="timer_desc_on">Päälle</string>
     <string name="timer_desc_off">Pois</string>
+    <string name="timer_desc_colour">Väri #%1$s, %2$d %%</string>
+    <string name="timer_desc_white">Valkoinen, %1$d %%</string>
     <string name="timer_desc_scene">Kohtaus \'%1$s\'</string>
     <string name="timer_desc_fade_colour">Himmennys #%1$s %2$d %% → %3$s, %4$s</string>
     <string name="timer_desc_fade_white">Himmennys valkoinen, %1$d %% → %2$s, %3$s</string>
@@ -158,8 +161,11 @@
     <!-- Light and group screen. -->
     <string name="mode_colour">Väri</string>
     <string name="mode_white">Valkoinen</string>
-    <string name="colour_wheel_hint">Keskellä väri on valkoinen, reunalla voimakkain. Väri lähetetään, kun nostat sormen.</string>
+    <string name="colour_wheel_hint">Keskellä väri on valkoinen, reunalla voimakkain. Väri lähetetään, kun nostat sormen tai kirjoitat koko värikoodin.</string>
     <string name="colour_hex">#%1$s</string>
+    <string name="colour_hash">#</string>
+    <string name="colour_hex_error">Anna kuusi merkkiä 0–9 tai A–F, esim. FF8800.</string>
+    <string name="colour_hex_help">Valitse väri rullasta tai kirjoita värikoodi, esim. FF8800.</string>
     <string name="white_hint">Valkoinen käyttää valon omia valkoisia ledejä.</string>
     <string name="brightness_hint">Kirkkaus lähetetään, kun päästät irti.</string>
     <string name="actions_heading">Toiminnot</string>
@@ -183,11 +189,75 @@
     <string name="grant_permission">Anna lupa</string>
     <string name="quick_on_description">Päälle: %1$s</string>
     <string name="quick_off_description">Pois: %1$s</string>
-    <string name="automations_subtitle_none">Ajastimet ja skriptit</string>
+    <string name="automations_subtitle_none">Kellonajat, ajastimet ja skriptit</string>
     <plurals name="automations_active">
         <item quantity="one">%1$d aktiivinen ajastin</item>
         <item quantity="other">%1$d aktiivista ajastinta</item>
     </plurals>
+
+    <!-- Automaatiot: actions at a time of day. -->
+    <string name="automation_days_once">Kerran</string>
+    <string name="automation_days_every">Joka päivä</string>
+    <string name="automation_days_workdays">Arkisin</string>
+    <string name="automation_days_weekend">Viikonloppuisin</string>
+    <string-array name="weekday_short">
+        <item>ma</item>
+        <item>ti</item>
+        <item>ke</item>
+        <item>to</item>
+        <item>pe</item>
+        <item>la</item>
+        <item>su</item>
+    </string-array>
+    <string-array name="weekday_long">
+        <item>maanantai</item>
+        <item>tiistai</item>
+        <item>keskiviikko</item>
+        <item>torstai</item>
+        <item>perjantai</item>
+        <item>lauantai</item>
+        <item>sunnuntai</item>
+    </string-array>
+    <string name="automation_off">Pois käytöstä</string>
+    <string name="automation_next_today">Seuraavaksi tänään klo %1$s</string>
+    <string name="automation_next_tomorrow">Seuraavaksi huomenna klo %1$s</string>
+    <string name="automation_next_date">Seuraavaksi %1$s %2$s klo %3$s</string>
+    <string name="automation_skipped_title">Automaatio klo %1$s jäi ajamatta</string>
+    <string name="automation_skip_missed">Android käynnisti sen liian myöhään, joten sitä ei ajettu.</string>
+    <string name="automation_skip_no_scene">Kohtausta \'%1$s\' ei enää ole.</string>
+    <string name="new_automation">Uusi automaatio</string>
+    <string name="edit_automation">Muokkaa automaatiota</string>
+    <string name="timer_when_label">Milloin</string>
+    <string name="timer_when_time">Kellonaikana</string>
+    <string name="timer_when_delay">Viiveen jälkeen</string>
+    <string name="automation_repeat_label">Toista</string>
+    <string name="automation_time_button">Kellonaika %1$s. Vaihda napauttamalla.</string>
+    <string name="timer_sunrise_time_note">Auringonnousu päättyy tähän aikaan ja alkaa keston verran aiemmin.</string>
+    <string name="automation_exact_alarm_note">Salli sovellukselle Herätykset ja muistutukset, niin automaatiot käynnistyvät ajallaan. Ilman lupaa Android voi viivästyttää automaatiota tai jättää sen käynnistämättä, kun sovellus on suljettu.</string>
+    <string name="automation_exact_alarm_allow">Salli tarkat ajat</string>
+    <string name="automation_save">Tallenna automaatio</string>
+    <string name="automation_delete">Poista automaatio</string>
+    <string name="automation_delete_title">Poistetaanko automaatio?</string>
+    <string name="automation_delete_message">Automaatio %1$s %2$s poistetaan. Valoihin ei lähetetä mitään.</string>
+    <string name="automation_deleted_status">Automaatio %1$s %2$s poistettiin. Valoihin ei lähetetty mitään.</string>
+    <string name="automation_saved_status">Automaatio %1$s %2$s tallennettiin. %3$s. Valoihin ei ole vielä lähetetty mitään.</string>
+    <string name="automation_caveat_form">Automaatio säilyy, vaikka puhelin käynnistetään uudelleen: puhelin herättää sovelluksen valittuna aikana, ja ajo näkyy Automaatiot-näkymän ajastimissa. Käsin lähetetyt komennot samalle valolle voivat häiritä. Pidä auringonnousun rinnalla varaherätys.</string>
+    <string name="automation_missing_group">Ryhmää \'%1$s\' ei enää ole. Valitse toinen kohde.</string>
+    <string name="automation_missing_scene">Kohtausta \'%1$s\' ei enää ole. Valitse toinen kohtaus.</string>
+    <string name="automations_time_heading">Kellonajan mukaan</string>
+    <string name="automations_none">Ei automaatioita. Esimerkiksi väri arkisin klo 19 tai auringonnousu herätysaikaan.</string>
+    <string name="timers_help">Ajastimet ja automaatioiden ajot. Uusi ajastin toimii kerran viiveen jälkeen.</string>
+    <string name="automation_switch_description">Automaatio %1$s %2$s käytössä</string>
+    <string name="automation_card_meta">%1$s · %2$s</string>
+    <plurals name="automations_enabled">
+        <item quantity="one">%1$d automaatio käytössä</item>
+        <item quantity="other">%1$d automaatiota käytössä</item>
+    </plurals>
+    <string name="automation_skip_no_group">Ryhmää \'%1$s\' ei enää ole.</string>
+    <string name="automation_run_description">Automaatio %1$s: %2$s</string>
+    <string name="automation_not_started_title">Automaatio ei käynnistynyt</string>
+    <string name="automation_released_light">Sovellus vapautti yhteyden automaatiota varten: %1$s. Seuraava komento yhdistää uudelleen.</string>
+    <string name="automation_not_started">Android ei antanut käynnistää taustapalvelua. Salli sovellukselle Herätykset ja muistutukset Automaatiot-näkymästä, niin automaatiot käynnistyvät ajallaan.</string>
 
     <!-- Automaatiot: timers. -->
     <string name="automations_title">Automaatiot</string>
@@ -195,15 +265,14 @@
     <string name="new_timer">Uusi ajastin</string>
     <string name="timer_card_meta">%1$s · %2$s</string>
     <string name="cancel_timer_named">Peruuta ajastin %1$s</string>
-    <string name="automations_caveat">Ajastimet toimivat taustapalvelussa, mutta katoavat, jos puhelin käynnistetään uudelleen tai sovellus pysäytetään väkisin. Käsin lähetetyt komennot samalle valolle voivat häiritä. Pidä auringonnousun rinnalla varaherätys.</string>
+    <string name="automations_caveat">Ajastimet toimivat taustapalvelussa, mutta katoavat, jos puhelin käynnistetään uudelleen tai sovellus pysäytetään väkisin. Kellonaikaan sidotut automaatiot säilyvät uudelleenkäynnistyksen yli; väkisin pysäytetyn sovelluksen automaatiot jatkuvat, kun avaat sovelluksen. Käsin lähetetyt komennot samalle valolle voivat häiritä. Pidä auringonnousun rinnalla varaherätys.</string>
     <string name="more_info">Lisätietoja</string>
-    <string name="timer_info_title">Ajastimista</string>
+    <string name="timer_info_title">Automaatioista ja ajastimista</string>
     <string name="schedule_action">Ajasta…</string>
 
     <!-- The timer form. -->
     <string name="timer_target_label">Kohde</string>
     <string name="timer_action_label">Toiminto</string>
-    <string name="timer_delay_label">Viive</string>
     <string name="timer_no_targets">Ei valoja eikä ryhmiä. Skannaa valot ensin etusivulla.</string>
     <string name="timer_no_scenes_help">Ei tallennettuja kohtauksia. Tallenna kohtaus valon tai ryhmän näkymässä.</string>
     <string name="duration_minutes">%1$d min</string>
@@ -214,12 +283,13 @@
     <string name="timer_fade_white_option">Valkoinen</string>
     <string name="change_colour">Vaihda…</string>
     <string name="change_colour_description">Vaihda himmennyksen väri</string>
+    <string name="change_timer_colour_description">Vaihda väri</string>
+    <string name="timer_action_colour">Väri</string>
+    <string name="timer_action_white">Valkoinen</string>
     <string name="timer_fade_colour_title">Himmennyksen väri</string>
     <string name="choose">Valitse</string>
     <string name="timer_duration_label">Kesto</string>
     <string name="timer_fade_levels_label">Kirkkaus</string>
-    <string name="timer_wake_label">Herätysaika</string>
-    <string name="timer_wake_button">Herätysaika %1$s. Vaihda napauttamalla.</string>
 
     <!-- Automaatiot: scripts. -->
     <string name="scripts_heading">Skriptit</string>
@@ -230,7 +300,7 @@
 
     <!-- The script editor. -->
     <string name="script_title">Skripti</string>
-    <string name="script_editor_hint">.blemesh-skripti, esim. on</string>
+    <string name="script_editor_hint">Esimerkiksi:\non\ncolor ff8800 100\nwait 1s</string>
     <string name="load_example">Esimerkki: %1$s</string>
     <string name="save_as_scene">Tallenna kohtauksena…</string>
     <string name="replace_script_title">Korvataanko skripti?</string>
@@ -244,6 +314,106 @@
         <item quantity="one">Skriptitiedosto on liian suuri: enintään %1$d merkki.</item>
         <item quantity="other">Skriptitiedosto on liian suuri: enintään %1$d merkkiä.</item>
     </plurals>
+    <string name="script_mode_blocks">Lohkot</string>
+    <string name="script_mode_text">Teksti</string>
+    <plurals name="script_too_long_for_blocks">
+        <item quantity="one">Skriptissä on yli %1$d rivi, joten se näytetään tekstinä.</item>
+        <item quantity="other">Skriptissä on yli %1$d riviä, joten se näytetään tekstinä.</item>
+    </plurals>
+    <string name="script_as_blocks">Skripti näytetään lohkoina.</string>
+    <string name="script_not_blocks">Skriptiä ei voi näyttää lohkoina, ennen kuin virhe on korjattu. %1$s</string>
+    <string name="undo">Kumoa</string>
+
+    <!-- The script editor: blocks. -->
+    <string name="block_add">Lisää toiminto</string>
+    <string name="block_add_inside">Lisää tähän</string>
+    <string name="block_empty_inside">Tyhjä. Lisää toiminto tähän tai raahaa se tähän.</string>
+    <string name="block_empty_script">Skriptissä ei ole vielä toimintoja. Lisää ensimmäinen alta.</string>
+    <string name="block_drag">Siirrä: %1$s</string>
+    <string name="block_actions">Toiminnot: %1$s</string>
+    <string name="block_add_below">Lisää alle…</string>
+    <string name="block_move_up">Siirrä ylös</string>
+    <string name="block_move_down">Siirrä alas</string>
+    <string name="block_duplicate">Monista</string>
+    <string name="block_deleted">Poistettiin: %1$s. Voit perua sen yläpalkin Kumoa-napista.</string>
+    <string name="block_on">Päälle</string>
+    <string name="block_off">Pois</string>
+    <string name="block_colour">Väri</string>
+    <string name="block_white">Valkoinen</string>
+    <string name="block_wait">Odota</string>
+    <string name="block_repeat">Toista</string>
+    <string name="block_forever">Toista ikuisesti</string>
+    <string name="block_rainbow">Sateenkaari</string>
+    <string name="block_comment">Muistiinpano</string>
+    <string name="block_brightness">kirkkaus</string>
+    <string name="block_brightness_value">%1$d %%</string>
+    <string name="block_colour_value">#%1$s</string>
+    <plurals name="block_times">
+        <item quantity="one">kerran</item>
+        <item quantity="other">kertaa</item>
+    </plurals>
+    <string name="block_per_colour">per väri</string>
+    <string name="block_rainbow_round">Yksi kierros kestää %1$s.</string>
+    <string name="block_comment_placeholder">Kirjoita muistiinpano</string>
+    <string name="block_palette_title">Lisää toiminto</string>
+    <string name="block_group_light">Valo</string>
+    <string name="block_group_time">Ajoitus</string>
+    <string name="block_group_repeat">Toisto</string>
+    <string name="block_group_effect">Tehosteet</string>
+    <string name="block_group_other">Muut</string>
+    <string name="block_on_help">Sytyttää valon.</string>
+    <string name="block_off_help">Sammuttaa valon.</string>
+    <string name="block_colour_help">Vaihtaa valon värin ja kirkkauden.</string>
+    <string name="block_white_help">Vaihtaa valkoiseen valoon valitulla kirkkaudella.</string>
+    <string name="block_wait_help">Pitää tauon ennen seuraavaa toimintoa.</string>
+    <string name="block_repeat_help">Toistaa sisällään olevat toiminnot valitun määrän kertoja.</string>
+    <string name="block_forever_help">Toistaa sisällään olevia toimintoja, kunnes painat Pysäytä. Sisään tarvitaan Odota.</string>
+    <string name="block_rainbow_help">Käy kaikki värit läpi kerran. Valitset, kuinka kauan kukin väri näkyy.</string>
+    <string name="block_comment_help">Oma muistiinpano. Valolle ei lähetetä mitään.</string>
+    <string name="block_problem_empty_script">Lisää ainakin yksi toiminto.</string>
+    <string name="block_problem_no_light">Lisää ainakin yksi valoa ohjaava toiminto, esimerkiksi Päälle tai Väri.</string>
+    <string name="block_problem_empty_body">Lisää tämän sisään ainakin yksi toiminto.</string>
+    <string name="block_problem_endless">Lisää tämän sisään Odota, jotta valo ehtii näyttää jokaisen vaiheen.</string>
+    <string name="block_brightness_title">Kirkkaus</string>
+    <string name="block_wait_title">Tauon pituus</string>
+    <string name="block_rainbow_title">Yhden värin kesto</string>
+    <string name="block_count_title">Toistokerrat</string>
+    <string name="block_comment_title">Muistiinpano</string>
+    <string name="block_colour_title">Väri</string>
+    <string name="block_duration_amount">Kesto</string>
+    <string name="block_duration_hint">esim. 1,5</string>
+    <string name="block_duration_error">Anna positiivinen luku.</string>
+    <string name="unit_milliseconds">ms</string>
+    <string name="unit_seconds">s</string>
+    <string name="unit_minutes">min</string>
+
+    <!-- The script editor: helpers for writing text. -->
+    <string name="script_insert_help">Lisää rivi kohdistimen alle:</string>
+    <string name="script_syntax_button">Ohje</string>
+    <string name="script_syntax_title">Näin skripti kirjoitetaan</string>
+    <string name="script_syntax_intro">Jokainen rivi on yksi toiminto, ja rivit ajetaan ylhäältä alas. Isoilla kirjaimilla kirjoitetut kohdat korvataan omilla arvoilla.</string>
+    <string-array name="script_syntax">
+        <item>on</item>
+        <item>Valo päälle.</item>
+        <item>off</item>
+        <item>Valo pois.</item>
+        <item>color RRGGBB K</item>
+        <item>Väri värikoodina ja kirkkaus 1–100, esim. color ff8800 80. Kirkkauden voi jättää pois.</item>
+        <item>white K</item>
+        <item>Valkoinen valo ja kirkkaus 1–100, esim. white 60.</item>
+        <item>wait AIKA</item>
+        <item>Tauko, esim. wait 500ms, wait 2s tai wait 1m.</item>
+        <item>rainbow AIKA</item>
+        <item>Kaikki värit kerran, kukin AIKA, esim. rainbow 100ms.</item>
+        <item>repeat N:</item>
+        <item>Toistaa sen alle sisennetyt rivit N kertaa.</item>
+        <item>loop:</item>
+        <item>Toistaa sen alle sisennetyt rivit, kunnes painat Pysäytä. Sisällä pitää olla wait tai rainbow.</item>
+        <item># teksti</item>
+        <item>Muistiinpano. Valolle ei lähetetä mitään.</item>
+    </string-array>
+    <string name="script_syntax_example_intro">Sisennä toistettavat rivit kahdella välilyönnillä:</string>
+    <string name="script_syntax_example">"repeat 3:\n  color ff0000 100\n  wait 1s\n  off\n  wait 1s"</string>
 
     <!-- Settings. -->
     <string name="settings_title">Asetukset</string>

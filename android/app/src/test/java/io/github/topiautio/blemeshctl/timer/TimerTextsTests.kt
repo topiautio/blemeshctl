@@ -37,6 +37,14 @@ class TimerTextsTests {
         assertEquals(text.expect(R.string.timer_desc_on), texts.describe(TimerSummary(TimerAction.ON)))
         assertEquals(text.expect(R.string.timer_desc_off), texts.describe(TimerSummary(TimerAction.OFF)))
         assertEquals(
+            text.expect(R.string.timer_desc_colour, "ff8800", 40),
+            texts.describe(TimerSummary(TimerAction.COLOUR, colourHex = "ff8800", brightness = 40)),
+        )
+        assertEquals(
+            text.expect(R.string.timer_desc_white, 75),
+            texts.describe(TimerSummary(TimerAction.WHITE, white = true, brightness = 75)),
+        )
+        assertEquals(
             text.expect(R.string.timer_desc_scene, "Elokuva"),
             texts.describe(TimerSummary(TimerAction.SCENE, sceneName = "Elokuva")),
         )

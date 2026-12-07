@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Automaatiot: the timers running in the background service, and the scripts. -->
+<!-- Automaatiot: actions at a time of day, the timers of the background service, and the scripts. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
@@ -57,9 +57,81 @@
                 android:accessibilityHeading="true"
                 android:paddingStart="4dp"
                 android:paddingEnd="4dp"
+                android:text="@string/automations_time_heading"
+                android:textAppearance="@style/TextAppearance.BleMeshCtl.Section"
+                tools:targetApi="p" />
+
+            <!-- Shown while an automation is on and Android may deliver its alarm late. -->
+            <LinearLayout
+                android:id="@+id/exactAlarmBanner"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:orientation="vertical"
+                android:visibility="gone">
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:paddingStart="4dp"
+                    android:paddingEnd="4dp"
+                    android:text="@string/automation_exact_alarm_note"
+                    android:textAppearance="@style/TextAppearance.BleMeshCtl.Caption"
+                    android:textColor="@color/warning_text" />
+
+                <Button
+                    android:id="@+id/exactAlarmButton"
+                    style="@style/Widget.BleMeshCtl.Button"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:text="@string/automation_exact_alarm_allow" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/automationList"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:orientation="vertical" />
+
+            <TextView
+                android:id="@+id/noAutomationsText"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:paddingStart="4dp"
+                android:paddingEnd="4dp"
+                android:text="@string/automations_none"
+                android:textAppearance="@style/TextAppearance.BleMeshCtl.Caption" />
+
+            <Button
+                android:id="@+id/newAutomationButton"
+                style="@style/Widget.BleMeshCtl.Button.Primary"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:drawableStart="@drawable/ic_add"
+                android:text="@string/new_automation" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="28dp"
+                android:accessibilityHeading="true"
+                android:paddingStart="4dp"
+                android:paddingEnd="4dp"
                 android:text="@string/timers_heading"
                 android:textAppearance="@style/TextAppearance.BleMeshCtl.Section"
                 tools:targetApi="p" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:paddingStart="4dp"
+                android:paddingEnd="4dp"
+                android:text="@string/timers_help"
+                android:textAppearance="@style/TextAppearance.BleMeshCtl.Caption" />
 
             <TextView
                 android:id="@+id/notificationNote"
@@ -96,7 +168,7 @@
 
                 <Button
                     android:id="@+id/newTimerButton"
-                    style="@style/Widget.BleMeshCtl.Button.Primary"
+                    style="@style/Widget.BleMeshCtl.Button"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:drawableStart="@drawable/ic_add"

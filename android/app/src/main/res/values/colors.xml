@@ -14,4 +14,16 @@
     <color name="outline">#c3d6cc</color>
     <color name="on_accent">#ffffff</color>
     <color name="destructive">#ba1a1a</color>
+    <!-- Block editor: a background per kind of block, and a stronger edge colour for its icon and
+         outline. Text on the backgrounds keeps 4.5:1; edges keep 3:1 against them. -->
+    <color name="block_light">#fdf1d2</color>
+    <color name="block_light_edge">#b26b00</color>
+    <color name="block_time">#e2eefb</color>
+    <color name="block_time_edge">#2a68ad</color>
+    <color name="block_repeat">#efe5fa</color>
+    <color name="block_repeat_edge">#7446a8</color>
+    <color name="block_effect">#fbe3ee</color>
+    <color name="block_effect_edge">#b0346c</color>
+    <color name="block_note">#ecf1ee</color>
+    <color name="block_note_edge">#5f7168</color>
 </resources>

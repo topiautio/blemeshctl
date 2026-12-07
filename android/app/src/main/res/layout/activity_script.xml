@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The script editor: a target, the full-height editor and the run button. -->
+<!-- The script editor: a target, blocks or text, and the run button. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
@@ -34,6 +34,15 @@
             android:text="@string/script_title"
             android:textAppearance="@style/TextAppearance.BleMeshCtl.Title"
             tools:targetApi="p" />
+
+        <ImageButton
+            android:id="@+id/undoButton"
+            style="@style/Widget.BleMeshCtl.IconButton"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:contentDescription="@string/undo"
+            android:src="@drawable/ic_undo"
+            android:visibility="gone" />
 
         <ImageButton
             android:id="@+id/menuButton"
@@ -80,25 +89,133 @@
             android:visibility="gone" />
     </LinearLayout>
 
-    <!-- The text is kept in settings, not in the saved state: a long script would overflow it. -->
-    <EditText
-        android:id="@+id/scriptEditor"
+    <RadioGroup
+        android:id="@+id/editorModeGroup"
         android:layout_width="match_parent"
-        android:layout_height="0dp"
+        android:layout_height="wrap_content"
         android:layout_marginStart="16dp"
         android:layout_marginTop="8dp"
         android:layout_marginEnd="16dp"
-        android:layout_weight="1"
-        android:background="?attr/editorBackground"
-        android:fontFamily="monospace"
-        android:gravity="start|top"
-        android:hint="@string/script_editor_hint"
-        android:importantForAutofill="no"
-        android:inputType="textMultiLine|textNoSuggestions"
-        android:padding="12dp"
-        android:saveEnabled="false"
-        android:scrollbars="vertical"
-        android:textSize="14sp" />
+        android:background="@drawable/bg_segment_group"
+        android:orientation="horizontal"
+        android:padding="3dp">
+
+        <RadioButton
+            android:id="@+id/blocksMode"
+            style="@style/Widget.BleMeshCtl.Segment"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="@string/script_mode_blocks" />
+
+        <RadioButton
+            android:id="@+id/textMode"
+            style="@style/Widget.BleMeshCtl.Segment"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="@string/script_mode_text" />
+    </RadioGroup>
+
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_marginTop="8dp"
+        android:layout_weight="1">
+
+        <!-- BlockEditor fills blockList; it reads drops through the scroll view. -->
+        <ScrollView
+            android:id="@+id/blockScroll"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:paddingStart="12dp"
+                android:paddingEnd="12dp"
+                android:paddingBottom="16dp">
+
+                <TextView
+                    android:id="@+id/blockBanner"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:paddingStart="4dp"
+                    android:paddingEnd="4dp"
+                    android:paddingBottom="8dp"
+                    android:textAppearance="@style/TextAppearance.BleMeshCtl.Caption"
+                    android:visibility="gone" />
+
+                <LinearLayout
+                    android:id="@+id/blockList"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical" />
+
+                <Button
+                    android:id="@+id/addBlockButton"
+                    style="@style/Widget.BleMeshCtl.Chip.Add"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:drawableStart="@drawable/ic_add"
+                    android:text="@string/block_add" />
+            </LinearLayout>
+        </ScrollView>
+
+        <LinearLayout
+            android:id="@+id/textPane"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:orientation="vertical"
+            android:visibility="gone">
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="20dp"
+                android:layout_marginEnd="20dp"
+                android:text="@string/script_insert_help"
+                android:textAppearance="@style/TextAppearance.BleMeshCtl.Caption" />
+
+            <!-- ScriptActivity adds a button per kind of line, then Ohje. -->
+            <HorizontalScrollView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:scrollbars="none">
+
+                <LinearLayout
+                    android:id="@+id/snippetRow"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:paddingStart="16dp"
+                    android:paddingEnd="16dp" />
+            </HorizontalScrollView>
+
+            <!-- The text is kept in settings, not in the saved state: a long script would overflow it. -->
+            <EditText
+                android:id="@+id/scriptEditor"
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_marginStart="16dp"
+                android:layout_marginTop="8dp"
+                android:layout_marginEnd="16dp"
+                android:layout_weight="1"
+                android:background="?attr/editorBackground"
+                android:fontFamily="monospace"
+                android:gravity="start|top"
+                android:hint="@string/script_editor_hint"
+                android:importantForAutofill="no"
+                android:inputType="textMultiLine|textNoSuggestions"
+                android:padding="12dp"
+                android:saveEnabled="false"
+                android:scrollbars="vertical"
+                android:textSize="14sp" />
+        </LinearLayout>
+    </FrameLayout>
 
     <TextView
         android:layout_width="match_parent"

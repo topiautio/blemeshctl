@@ -7,6 +7,7 @@ import android.view.View
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
+import io.github.topiautio.blemeshctl.automation.AutomationHub
 import io.github.topiautio.blemeshctl.control.AndroidBluetoothAccess
 import io.github.topiautio.blemeshctl.control.ControlState
 import io.github.topiautio.blemeshctl.control.ControlTarget
@@ -43,7 +44,7 @@ class MainActivity : BaseActivity() {
     private val cards = LinkedHashMap<String, Card>()
 
     // The service reports progress from its own threads.
-    private val timerListener: (List<TimerRecord>) -> Unit = { records -> runOnUiThread { renderTimerCount(records) } }
+    private val timerListener: (List<TimerRecord>) -> Unit = { records -> runOnUiThread { renderAutomationsSubtitle(records) } }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -79,8 +80,10 @@ class MainActivity : BaseActivity() {
 
     override fun onStart() {
         super.onStart()
+        // Stopping the app by force cancels the automations' alarm; opening it sets the alarm again.
+        AutomationHub.refresh(this)
         registry.addListener(timerListener)
-        renderTimerCount(registry.list())
+        renderAutomationsSubtitle(registry.list())
         renderBluetoothBanner()
         controller.onScreenShown()
     }
@@ -126,13 +129,15 @@ class MainActivity : BaseActivity() {
         grantPermissionButton.visibility = if (!noAdapter && noPermission) View.VISIBLE else View.GONE
     }
 
-    private fun renderTimerCount(records: List<TimerRecord>) {
+    /** How many automations are on and how many timers are running, or what Automaatiot holds. */
+    private fun renderAutomationsSubtitle(records: List<TimerRecord>) {
+        val enabled = AutomationHub.book(this).list().count { it.enabled }
         val active = records.count { it.state.isActive }
-        automationsSubtitle.text = if (active == 0) {
-            getString(R.string.automations_subtitle_none)
-        } else {
-            resources.getQuantityString(R.plurals.automations_active, active, active)
+        val parts = buildList {
+            if (enabled > 0) add(resources.getQuantityString(R.plurals.automations_enabled, enabled, enabled))
+            if (active > 0) add(resources.getQuantityString(R.plurals.automations_active, active, active))
         }
+        automationsSubtitle.text = if (parts.isEmpty()) getString(R.string.automations_subtitle_none) else parts.joinToString(" · ")
     }
 
     private fun scan() {

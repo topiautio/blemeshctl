@@ -1,6 +1,7 @@
 package io.github.topiautio.blemeshctl.timer
 
 import io.github.topiautio.blemeshctl.protocol.TelinkProtocol
+import io.github.topiautio.blemeshctl.protocol.TelinkProtocolException
 import io.github.topiautio.blemeshctl.script.BleMeshScript
 import io.github.topiautio.blemeshctl.script.ScriptException
 import java.math.BigInteger
@@ -8,12 +9,12 @@ import java.time.ZoneId
 import java.util.Locale
 import kotlin.math.max
 
-enum class TimerAction { ON, OFF, SCENE, FADE, SUNRISE }
+enum class TimerAction { ON, OFF, COLOUR, WHITE, SCENE, FADE, SUNRISE }
 
 enum class FadeColour { WHEEL, WHITE }
 
 /** The input field a problem belongs to. */
-enum class ScheduleField { DELAY, SCENE, FADE_COLOUR, FADE_DURATION, FADE_FROM, FADE_TO, WAKE_TIME, SUNRISE_DURATION }
+enum class ScheduleField { DELAY, COLOUR, BRIGHTNESS, SCENE, FADE_COLOUR, FADE_DURATION, FADE_FROM, FADE_TO, WAKE_TIME, SUNRISE_DURATION }
 
 enum class ScheduleProblem { EMPTY, INVALID_DURATION, TOO_SHORT, TOO_LONG, NO_SCENE, SCENE_INVALID, BAD_PERCENT, BAD_COLOUR, BAD_TIME, SUNRISE_RANGE, TOO_CLOSE }
 
@@ -24,8 +25,10 @@ data class ScheduleInput(
     val sceneName: String? = null,
     val sceneScript: String? = null,
     val fadeColour: FadeColour = FadeColour.WHEEL,
-    /** The colour wheel's selection as `rrggbb`. */
+    /** The chosen colour as `rrggbb`, for Väri and a colour fade. */
     val wheelColour: String? = null,
+    /** Brightness of Väri and Valkoinen, 1–100. */
+    val brightness: Int = 100,
     val fadeDurationText: String = "",
     val fromText: String = "",
     val toText: String = "",
@@ -42,6 +45,8 @@ data class TimerSummary(
     val sceneName: String? = null,
     val colourHex: String? = null,
     val white: Boolean = false,
+    /** Brightness of Väri and Valkoinen. */
+    val brightness: Int = 100,
     val from: Int = 100,
     /** Null means the fade ends with the light switched off. */
     val to: Int? = null,
@@ -72,6 +77,13 @@ sealed interface DurationCheck {
     data class Problem(val problem: ScheduleProblem) : DurationCheck
 }
 
+/** Outcome of checking the action's own fields, without its time. */
+sealed interface ActionCheck {
+    data class Valid(val action: LightAction) : ActionCheck
+
+    data class Problem(val invalid: ScheduleResult.Invalid) : ActionCheck
+}
+
 /** Validates user input for a timer before any service is started or anything is sent. */
 object ScheduleBuilder {
     private val DURATION = Regex("(?:([0-9]+)h)?(?:([0-9]+)m)?(?:([0-9]+)s)?")
@@ -91,20 +103,33 @@ object ScheduleBuilder {
         }
     }
 
+    /** A timer that runs after the typed delay, or a sunrise that ends at the wake time. */
     fun build(input: ScheduleInput, nowMillis: Long): ScheduleResult {
         if (input.action == TimerAction.SUNRISE) return buildSunrise(input, nowMillis)
         val delay = when (val check = checkDuration(input.delayText)) {
             is DurationCheck.Valid -> check.seconds
             is DurationCheck.Problem -> return ScheduleResult.Invalid(ScheduleField.DELAY, check.problem)
         }
-        val fireAt = nowMillis + delay * 1000
-        return when (input.action) {
-            TimerAction.ON -> ready(TimerSummary(TimerAction.ON), "on\n", delay, fireAt)
-            TimerAction.OFF -> ready(TimerSummary(TimerAction.OFF), "off\n", delay, fireAt)
-            TimerAction.SCENE -> buildScene(input, delay, fireAt)
-            TimerAction.FADE -> buildFade(input, delay, fireAt)
-            TimerAction.SUNRISE -> throw IllegalStateException("handled above")
+        val action = when (val check = action(input)) {
+            is ActionCheck.Valid -> check.action
+            is ActionCheck.Problem -> return check.invalid
         }
+        val program = LightPrograms.text(action, input.sceneScript)
+        return ready(LightPrograms.summary(action), program, delay, nowMillis + delay * 1000)
+    }
+
+    /**
+     * Check the fields of the chosen action alone, for a timer or a time-of-day automation. A scene
+     * must have a script that parses; the action keeps only its name.
+     */
+    fun action(input: ScheduleInput): ActionCheck = when (input.action) {
+        TimerAction.ON -> ActionCheck.Valid(LightAction.On)
+        TimerAction.OFF -> ActionCheck.Valid(LightAction.Off)
+        TimerAction.COLOUR -> colourAction(input)
+        TimerAction.WHITE -> brightness(input)?.let { problem(it) } ?: ActionCheck.Valid(LightAction.White(input.brightness))
+        TimerAction.SCENE -> sceneAction(input)
+        TimerAction.FADE -> fadeAction(input)
+        TimerAction.SUNRISE -> sunriseAction(input)
     }
 
     private val TIME_OF_DAY = Regex("([0-9]{1,2}):([0-9]{2})")
@@ -116,83 +141,104 @@ object ScheduleBuilder {
         if (hour == null || minute == null || hour > 23 || minute > 59) {
             return ScheduleResult.Invalid(ScheduleField.WAKE_TIME, ScheduleProblem.BAD_TIME)
         }
+        val overSeconds = when (val check = sunriseAction(input)) {
+            is ActionCheck.Valid -> (check.action as LightAction.Sunrise).overSeconds
+            is ActionCheck.Problem -> return check.invalid
+        }
+        val plan = try {
+            SunriseProgram.plan(hour, minute, overSeconds, nowMillis, input.zone)
+        } catch (exception: TimerException) {
+            return ScheduleResult.Invalid(ScheduleField.WAKE_TIME, ScheduleProblem.TOO_CLOSE, exception.message)
+        }
+        val action = LightAction.Sunrise(plan.overSeconds)
+        val delay = max(0L, (plan.startMillis - nowMillis + 999) / 1000)
+        return ready(LightPrograms.summary(action, plan.wakeMillis), LightPrograms.text(action), delay, plan.startMillis)
+    }
+
+    private fun sunriseAction(input: ScheduleInput): ActionCheck {
         val overSeconds = if (input.sunriseDurationText.isBlank()) {
             SunriseProgram.DEFAULT_SECONDS.toLong()
         } else {
             when (val check = checkDuration(input.sunriseDurationText)) {
                 is DurationCheck.Valid -> check.seconds
-                is DurationCheck.Problem -> return ScheduleResult.Invalid(ScheduleField.SUNRISE_DURATION, check.problem)
+                is DurationCheck.Problem -> return problem(ScheduleField.SUNRISE_DURATION, check.problem)
             }
         }
         if (overSeconds !in SunriseProgram.MIN_SECONDS..SunriseProgram.MAX_SECONDS) {
-            return ScheduleResult.Invalid(ScheduleField.SUNRISE_DURATION, ScheduleProblem.SUNRISE_RANGE)
+            return problem(ScheduleField.SUNRISE_DURATION, ScheduleProblem.SUNRISE_RANGE)
         }
-        val plan = try {
-            SunriseProgram.plan(hour, minute, overSeconds.toInt(), nowMillis, input.zone)
-        } catch (exception: TimerException) {
-            return ScheduleResult.Invalid(ScheduleField.WAKE_TIME, ScheduleProblem.TOO_CLOSE, exception.message)
-        }
-        val summary = TimerSummary(
-            action = TimerAction.SUNRISE,
-            fadeSeconds = plan.overSeconds.toLong(),
-            wakeMillis = plan.wakeMillis,
-        )
-        val delay = max(0L, (plan.startMillis - nowMillis + 999) / 1000)
-        return ready(summary, SunriseProgram.text(plan.overSeconds), delay, plan.startMillis)
+        return ActionCheck.Valid(LightAction.Sunrise(overSeconds.toInt()))
     }
 
-    private fun buildScene(input: ScheduleInput, delay: Long, fireAt: Long): ScheduleResult {
+    private fun colourAction(input: ScheduleInput): ActionCheck {
+        val rgb = when (val colour = rgb(input.wheelColour, ScheduleField.COLOUR)) {
+            is ParsedColour.Valid -> colour.rgb
+            is ParsedColour.Problem -> return ActionCheck.Problem(colour.invalid)
+        }
+        brightness(input)?.let { return problem(it) }
+        return ActionCheck.Valid(LightAction.Colour(rgb, input.brightness))
+    }
+
+    private fun brightness(input: ScheduleInput): ScheduleResult.Invalid? =
+        if (input.brightness in 1..100) null else ScheduleResult.Invalid(ScheduleField.BRIGHTNESS, ScheduleProblem.BAD_PERCENT)
+
+    private fun sceneAction(input: ScheduleInput): ActionCheck {
         val name = input.sceneName
         val script = input.sceneScript
-        if (name == null || script == null) {
-            return ScheduleResult.Invalid(ScheduleField.SCENE, ScheduleProblem.NO_SCENE)
+        if (name.isNullOrBlank() || script == null) {
+            return problem(ScheduleField.SCENE, ScheduleProblem.NO_SCENE)
         }
         try {
             BleMeshScript.parse(script, "scene")
         } catch (exception: ScriptException) {
-            return ScheduleResult.Invalid(ScheduleField.SCENE, ScheduleProblem.SCENE_INVALID, exception.message)
+            return problem(ScheduleField.SCENE, ScheduleProblem.SCENE_INVALID, exception.message)
         }
-        return ready(TimerSummary(TimerAction.SCENE, sceneName = name), script, delay, fireAt)
+        return ActionCheck.Valid(LightAction.Scene(name))
     }
 
-    private fun buildFade(input: ScheduleInput, delay: Long, fireAt: Long): ScheduleResult {
+    private fun fadeAction(input: ScheduleInput): ActionCheck {
         val fadeSeconds = when (val check = checkDuration(input.fadeDurationText)) {
             is DurationCheck.Valid -> check.seconds
-            is DurationCheck.Problem -> return ScheduleResult.Invalid(ScheduleField.FADE_DURATION, check.problem)
+            is DurationCheck.Problem -> return problem(ScheduleField.FADE_DURATION, check.problem)
         }
         val from = if (input.fromText.isBlank()) DEFAULT_FROM else percent(input.fromText)
-            ?: return ScheduleResult.Invalid(ScheduleField.FADE_FROM, ScheduleProblem.BAD_PERCENT)
+            ?: return problem(ScheduleField.FADE_FROM, ScheduleProblem.BAD_PERCENT)
         val to = if (input.toText.isBlank()) {
             null
         } else {
-            percent(input.toText) ?: return ScheduleResult.Invalid(ScheduleField.FADE_TO, ScheduleProblem.BAD_PERCENT)
+            percent(input.toText) ?: return problem(ScheduleField.FADE_TO, ScheduleProblem.BAD_PERCENT)
         }
-        val colour = if (input.fadeColour == FadeColour.WHEEL) input.wheelColour else null
-        val white = input.fadeColour == FadeColour.WHITE
-        if (input.fadeColour == FadeColour.WHEEL && colour == null) {
-            return ScheduleResult.Invalid(ScheduleField.FADE_COLOUR, ScheduleProblem.BAD_COLOUR)
+        val rgb = if (input.fadeColour == FadeColour.WHITE) {
+            null
+        } else {
+            when (val colour = rgb(input.wheelColour, ScheduleField.FADE_COLOUR)) {
+                is ParsedColour.Valid -> colour.rgb
+                is ParsedColour.Problem -> return ActionCheck.Problem(colour.invalid)
+            }
         }
-        val text = try {
-            FadeProgram.text(colour, white, from, to, fadeSeconds.toInt())
-        } catch (exception: TimerException) {
-            return ScheduleResult.Invalid(ScheduleField.FADE_COLOUR, ScheduleProblem.BAD_COLOUR, exception.message)
-        }
-        val summary = TimerSummary(
-            action = TimerAction.FADE,
-            colourHex = colour?.let { hexOf(it) },
-            white = white,
-            from = from,
-            to = to,
-            fadeSeconds = fadeSeconds,
-        )
-        return ready(summary, text, delay, fireAt)
+        return ActionCheck.Valid(LightAction.Fade(rgb, from, to, fadeSeconds.toInt()))
     }
 
-    /** Normalise to six lowercase hex digits, like the fade program's own label. */
-    private fun hexOf(colour: String): String {
-        val rgb = TelinkProtocol.parseRgb(colour)
-        return "%02x%02x%02x".format(Locale.ROOT, rgb.red, rgb.green, rgb.blue)
+    private sealed interface ParsedColour {
+        data class Valid(val rgb: Int) : ParsedColour
+
+        data class Problem(val invalid: ScheduleResult.Invalid) : ParsedColour
     }
+
+    private fun rgb(text: String?, field: ScheduleField): ParsedColour {
+        if (text == null) return ParsedColour.Problem(ScheduleResult.Invalid(field, ScheduleProblem.BAD_COLOUR))
+        return try {
+            val rgb = TelinkProtocol.parseRgb(text)
+            ParsedColour.Valid((rgb.red shl 16) or (rgb.green shl 8) or rgb.blue)
+        } catch (exception: TelinkProtocolException) {
+            ParsedColour.Problem(ScheduleResult.Invalid(field, ScheduleProblem.BAD_COLOUR, exception.message))
+        }
+    }
+
+    private fun problem(field: ScheduleField, problem: ScheduleProblem, detail: String? = null): ActionCheck =
+        ActionCheck.Problem(ScheduleResult.Invalid(field, problem, detail))
+
+    private fun problem(invalid: ScheduleResult.Invalid): ActionCheck = ActionCheck.Problem(invalid)
 
     private fun ready(summary: TimerSummary, program: String, delay: Long, fireAt: Long): ScheduleResult =
         ScheduleResult.Ready(TimerPlan(summary, program, delay, fireAt))
