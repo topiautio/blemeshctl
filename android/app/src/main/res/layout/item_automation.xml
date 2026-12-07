@@ -76,5 +76,6 @@
         android:layout_height="wrap_content"
         android:layout_marginStart="8dp"
         android:minWidth="48dp"
-        android:minHeight="48dp" />
+        android:minHeight="48dp"
+        android:saveEnabled="false" />
 </LinearLayout>
