@@ -242,6 +242,7 @@
     <string name="automation_deleted_status">Automaatio %1$s %2$s poistettiin. Valoihin ei lähetetty mitään.</string>
     <string name="automation_saved_status">Automaatio %1$s %2$s tallennettiin. %3$s. Valoihin ei ole vielä lähetetty mitään.</string>
     <string name="automation_caveat_form">Automaatio säilyy, vaikka puhelin käynnistetään uudelleen: puhelin herättää sovelluksen valittuna aikana, ja ajo näkyy Automaatiot-näkymän ajastimissa. Käsin lähetetyt komennot samalle valolle voivat häiritä. Pidä auringonnousun rinnalla varaherätys.</string>
+    <string name="automation_missing_group">Ryhmää \'%1$s\' ei enää ole. Valitse toinen kohde.</string>
     <string name="automation_missing_scene">Kohtausta \'%1$s\' ei enää ole. Valitse toinen kohtaus.</string>
     <string name="automations_time_heading">Kellonajan mukaan</string>
     <string name="automations_none">Ei automaatioita. Esimerkiksi väri arkisin klo 19 tai auringonnousu herätysaikaan.</string>
@@ -255,6 +256,7 @@
     <string name="automation_skip_no_group">Ryhmää \'%1$s\' ei enää ole.</string>
     <string name="automation_run_description">Automaatio %1$s: %2$s</string>
     <string name="automation_not_started_title">Automaatio ei käynnistynyt</string>
+    <string name="automation_released_light">Sovellus vapautti yhteyden automaatiota varten: %1$s. Seuraava komento yhdistää uudelleen.</string>
     <string name="automation_not_started">Android ei antanut käynnistää taustapalvelua. Salli sovellukselle Herätykset ja muistutukset Automaatiot-näkymästä, niin automaatiot käynnistyvät ajallaan.</string>
 
     <!-- Automaatiot: timers. -->

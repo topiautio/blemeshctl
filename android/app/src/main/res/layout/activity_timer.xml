@@ -136,12 +136,14 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="8dp" />
 
-                <!-- TimerActivity adds a toggle per weekday, Monday first. -->
-                <io.github.topiautio.blemeshctl.ui.FlowLayout
+                <!-- TimerActivity adds a toggle per weekday, Monday first, of equal width so that the week fits on one row. -->
+                <LinearLayout
                     android:id="@+id/dayChips"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="4dp" />
+                    android:layout_marginTop="8dp"
+                    android:baselineAligned="false"
+                    android:orientation="horizontal" />
 
                 <LinearLayout
                     android:id="@+id/exactAlarmNote"

@@ -15,6 +15,7 @@ import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.CheckBox
 import android.widget.EditText
+import android.widget.LinearLayout
 import android.widget.RadioButton
 import android.widget.RadioGroup
 import android.widget.SeekBar
@@ -183,7 +184,7 @@ class TimerActivity : BaseActivity() {
         updateTimeButton()
         updateDays()
         updateSections()
-        editing?.let(::showMissingScene)
+        editing?.let(::showMissing)
 
         findViewById<View>(R.id.backButton).setOnClickListener { finish() }
         findViewById<View>(R.id.changeColourButton).setOnClickListener { pickColour(forFade = true) }
@@ -261,7 +262,7 @@ class TimerActivity : BaseActivity() {
 
     /** Groups first, then lights, like the home screen; the light or group the screen came from is chosen. */
     private fun setUpTargets(state: ControlState) {
-        targets = state.groups.map { ControlTarget.Group(it.name) } + state.lights.map { ControlTarget.Light(it.address) }
+        targets = TargetChoices.of(state.groups.map { it.name }, state.lights.map { it.address }, editing?.target)
         targetSpinner.adapter = spinnerAdapter(targets.map(::targetLabel))
         val wanted = editing?.target ?: targetFrom(intent) ?: state.lastUsed?.let { ControlTarget.Light(it) }
         targets.indexOfFirst { it.key == wanted?.key }.takeIf { it >= 0 }?.let { targetSpinner.setSelection(it) }
@@ -298,12 +299,13 @@ class TimerActivity : BaseActivity() {
             R.string.automation_days_weekend,
         ).forEach { repeatChips.add(getString(it)) }
 
-        val container = findViewById<FlowLayout>(R.id.dayChips)
+        val container = findViewById<LinearLayout>(R.id.dayChips)
         val short = resources.getStringArray(R.array.weekday_short)
         val long = resources.getStringArray(R.array.weekday_long)
         for (day in DayOfWeek.entries) {
             val box = CheckBox(this, null, 0, R.style.Widget_BleMeshCtl_ChoiceChip).apply {
                 text = short[day.value - 1]
+                setPadding(0, 0, 0, 0)
                 contentDescription = long[day.value - 1]
                 setOnClickListener {
                     days = if (isChecked) days + day else days - day
@@ -311,7 +313,12 @@ class TimerActivity : BaseActivity() {
                 }
             }
             dayBoxes += box
-            container.addView(box)
+            container.addView(
+                box,
+                LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    if (day != DayOfWeek.MONDAY) marginStart = dp(4)
+                },
+            )
         }
     }
 
@@ -321,11 +328,15 @@ class TimerActivity : BaseActivity() {
         if (preset >= 0) repeatChips.select(preset) else repeatChips.clear()
     }
 
-    /** The saved scene may have been deleted since; the list then shows another one. */
-    private fun showMissingScene(automation: Automation) {
-        val scene = automation.action as? LightAction.Scene ?: return
-        if (scenes.any { LightNames.sameName(it.name, scene.name) }) return
-        formError.text = getString(R.string.automation_missing_scene, scene.name)
+    /** The saved group or scene may have been deleted since; the list then shows another one. */
+    private fun showMissing(automation: Automation) {
+        val scene = (automation.action as? LightAction.Scene)?.takeIf { scene -> scenes.none { LightNames.sameName(it.name, scene.name) } }
+        val notes = listOfNotNull(
+            TargetChoices.missingGroup(targets, automation.target)?.let { getString(R.string.automation_missing_group, it) },
+            scene?.let { getString(R.string.automation_missing_scene, it.name) },
+        )
+        if (notes.isEmpty()) return
+        formError.text = notes.joinToString("\n")
         formError.visibility = View.VISIBLE
     }
 

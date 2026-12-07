@@ -505,6 +505,8 @@ class LightControllerTests {
         assertEquals(listOf("main disconnect"), bench.events)
         assertEquals(LinkStatus.TIMER, controller.state.linkStatus(A))
         assertFalse(controller.state.busy)
+        // The status no longer claims that the light is connected.
+        assertEquals(bench.texts.expect(R.string.automation_released_light, A), controller.state.status?.text)
     }
 
     @Test

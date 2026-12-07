@@ -693,7 +693,13 @@ class LightController(
         val connected = connectedAddresses().any { it in locked }
         if (!warm && !connected) return
         if (warm) cancelWarmConnection()
-        startOperation(null) { releaseLights(locked) }
+        // Read before the links go, so the status names what was let go.
+        val released = (listOfNotNull(lastUsed) + connectedAddresses()).distinct().filter { it in locked }
+        startOperation(null) {
+            releaseLights(locked)
+            // The last status may still promise an open connection.
+            postStatus(texts.get(R.string.automation_released_light, released.joinToString { displayName(it) }))
+        }
     }
 
     private suspend fun releaseLights(locked: Set<String>) {
