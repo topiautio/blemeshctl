@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import json
 import sys
 import time
 from collections.abc import Awaitable, Callable, Sequence
@@ -11,28 +12,33 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, NoReturn
 
-from . import config, doctor, timers
+from . import completions, config, doctor, timers
 from .client import (
     BROADCAST_MESH_ADDRESS,
     DEFAULT_CONNECTION_SCAN_TIMEOUT,
     BleMeshError,
     CapturedNotification,
+    InitialConnectionError,
     StatusCapture,
+    StatusReadError,
     capture_status,
     discover_lights,
 )
 from .config import ConfigError, ResolvedLight
-from .daemon import DaemonError, request_daemon, socket_path_for_address
+from .daemon import MAX_IDLE_TIMEOUT, DaemonError, request_daemon, socket_path_for_address
 from .protocol import (
     COMMAND_ON_OFF,
     COMMAND_RGB,
     COMMAND_WHITE,
     DEFAULT_MESH_NAME,
     DEFAULT_PASSWORD,
+    NAMED_COLORS,
+    LightStatus,
     TelinkProtocolError,
     describe_notification,
     off_parameters,
     on_parameters,
+    parse_color,
     parse_rgb,
     rgb_parameters,
     white_parameters,
@@ -44,10 +50,18 @@ from .script import (
     ScriptStep,
     execute_script,
     load_script,
+    parse_duration,
     parse_script,
 )
 
-GROUP_FAILURE_EXIT_CODE = 1
+EXIT_OK = 0
+EXIT_FAILURE = 1
+EXIT_ERROR = 2
+EXIT_INTERRUPTED = 130
+GROUP_FAILURE_EXIT_CODE = EXIT_FAILURE
+DEFAULT_FLASH_COUNT = 2
+DEFAULT_FLASH_DURATION = 0.4
+DEFAULT_FLASH_STATE_TIMEOUT = 3.0
 
 # Sends one command: opcode, parameters, description, and whether to report it.
 CommandDispatcher = Callable[[int, bytes, str, bool], Awaitable[None]]
@@ -68,7 +82,10 @@ class _WaitForConnectionAction(argparse.BooleanOptionalAction):
 
 
 def _add_connection_options(
-    parser: argparse.ArgumentParser, *, wait_for_connection_default: bool = False
+    parser: argparse.ArgumentParser,
+    *,
+    wait_for_connection_default: bool = False,
+    keepalive_default: float | None = 60.0,
 ) -> None:
     target = parser.add_mutually_exclusive_group()
     target.add_argument("--address", help="Bluetooth MAC address; required when multiple lights are visible")
@@ -96,12 +113,26 @@ def _add_connection_options(
         ),
     )
     parser.set_defaults(wait_for_connection_explicit=False)
+    keepalive_help = (
+        "keep the authenticated Bluetooth connection open after the command (default: 60)"
+        if keepalive_default is not None
+        else "keep the authenticated Bluetooth connection open after the command (default: 0, or keep an existing daemon)"
+    )
     parser.add_argument(
         "--keepalive-seconds",
         type=float,
-        default=60.0,
-        help="keep the authenticated Bluetooth connection open after the command (default: 60)",
+        default=keepalive_default,
+        help=keepalive_help,
     )
+
+
+def _flash_duration(value: str) -> float:
+    """Parse a positive flash phase duration such as ``250ms`` or ``0.4s``."""
+
+    try:
+        return parse_duration(value)
+    except ScriptError as exc:
+        raise argparse.ArgumentTypeError(str(exc)) from None
 
 
 def _fade_target(value: str) -> int | None:
@@ -251,6 +282,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     scan = subcommands.add_parser("scan", help="list compatible Telink advertisements")
     scan.add_argument("--timeout", type=float, default=8.0, help="scan time in seconds")
+    scan.add_argument("--json", action="store_true", help="print discovered lights as JSON")
 
     for name, help_text in (("on", "turn a light on"), ("off", "turn a light off")):
         command = subcommands.add_parser(name, help=help_text)
@@ -267,6 +299,47 @@ def build_parser() -> argparse.ArgumentParser:
     white.add_argument("--brightness", type=int, default=100, help="brightness from 1 through 100")
     _add_connection_options(white)
     _add_delay_option(white)
+
+    flash = subcommands.add_parser(
+        "flash",
+        help="flash a colour for notifications, restoring the previous state only if known",
+        description=(
+            "Flash a named colour or six-digit RGB code for notifications (for example, 'make; blemeshctl flash red'). "
+            "For a single light without an active keepalive daemon, blemeshctl first reads the light's reported state "
+            "and restores it afterwards only if a reply arrived. If the state is unknown, --no-restore is set, a "
+            "keepalive daemon holds the connection, or --light names a group, the light is flashed without restoring."
+        ),
+    )
+    flash.add_argument(
+        "color",
+        help=f"colour name ({', '.join(NAMED_COLORS)}) or six hexadecimal digits such as ff0000",
+    )
+    flash.add_argument("--brightness", type=int, default=100, help="brightness from 1 through 100")
+    flash.add_argument(
+        "--count",
+        type=int,
+        default=DEFAULT_FLASH_COUNT,
+        help=f"number of flashes (default: {DEFAULT_FLASH_COUNT})",
+    )
+    flash.add_argument(
+        "--duration",
+        type=_flash_duration,
+        default=DEFAULT_FLASH_DURATION,
+        metavar="DURATION",
+        help=f"length of each flash and gap, such as 250ms or 0.4s (default: {DEFAULT_FLASH_DURATION:g}s)",
+    )
+    flash.add_argument(
+        "--state-timeout",
+        type=float,
+        default=DEFAULT_FLASH_STATE_TIMEOUT,
+        help=f"how long to wait for the light's current state reply in seconds (default: {DEFAULT_FLASH_STATE_TIMEOUT:g})",
+    )
+    flash.add_argument(
+        "--no-restore",
+        action="store_true",
+        help="skip reading the current state and do not restore afterwards",
+    )
+    _add_connection_options(flash, keepalive_default=None)
 
     script = subcommands.add_parser("script", help="run a light-control script file")
     script.add_argument("script", type=Path, help="path to a script file")
@@ -377,8 +450,19 @@ def build_parser() -> argparse.ArgumentParser:
     doctor_parser.add_argument("--connect-timeout", type=float, default=20.0, help="connection timeout in seconds")
 
     daemon = subcommands.add_parser("daemon", help="inspect or stop a local keepalive connection")
-    daemon.add_argument("action", choices=("status", "stop"), help="daemon action")
-    daemon.add_argument("--address", help="Bluetooth MAC address for the retained connection")
+    daemon_actions = daemon.add_subparsers(dest="action", required=True)
+    daemon_status = daemon_actions.add_parser("status", help="show keepalive daemon status")
+    daemon_status.add_argument("--address", help="Bluetooth MAC address for the retained connection")
+    daemon_status.add_argument("--json", action="store_true", help="print daemon status as JSON")
+    daemon_stop = daemon_actions.add_parser("stop", help="stop the keepalive daemon")
+    daemon_stop.add_argument("--address", help="Bluetooth MAC address for the retained connection")
+
+    completions_parser = subcommands.add_parser(
+        "completions",
+        help="print shell completion script for bash, zsh, or fish",
+        description="Print a shell completion script to standard output for bash, zsh, or fish.",
+    )
+    completions_parser.add_argument("shell", choices=completions.SUPPORTED_SHELLS, help="target shell")
     return parser
 
 
@@ -392,6 +476,40 @@ def _format_light(light: object, aliases: Sequence[str] = ()) -> str:
     if aliases:
         line += f"  alias={','.join(aliases)}"
     return line
+
+
+def _light_to_dict(light: object, aliases: Sequence[str] = ()) -> dict[str, Any]:
+    info = light.info
+    return {
+        "address": info.address,
+        "name": info.name,
+        "mesh_uuid": info.mesh_uuid,
+        "mesh_address": info.mesh_address,
+        "product_uuid": info.product_uuid,
+        "status": info.status,
+        "rssi": info.rssi,
+        "aliases": list(aliases),
+    }
+
+
+def _daemon_status_dict(response: dict[str, Any] | None, socket_path: Path) -> dict[str, Any]:
+    if response is None:
+        return {
+            "running": False,
+            "connected": False,
+            "address": None,
+            "mesh_address": None,
+            "idle_timeout": None,
+            "socket_path": str(socket_path),
+        }
+    return {
+        "running": True,
+        "connected": bool(response.get("connected")),
+        "address": response.get("address"),
+        "mesh_address": response.get("mesh_address"),
+        "idle_timeout": response.get("idle_timeout"),
+        "socket_path": str(socket_path),
+    }
 
 
 def _format_notification(notification: CapturedNotification) -> str:
@@ -604,7 +722,7 @@ async def _send_command(
     description: str,
     *,
     report: bool = True,
-) -> None:
+) -> dict[str, Any]:
     request = {
         "type": "command",
         "opcode": opcode,
@@ -637,6 +755,7 @@ async def _send_command(
             f"(mesh 0x{response['mesh_address']:04x}; connection {connection}, "
             f"kept for {response['idle_timeout']:g}s after the last command)"
         )
+    return response
 
 
 def _describe_error(exc: BaseException) -> str:
@@ -1199,16 +1318,194 @@ def _schedule_command(arguments: argparse.Namespace) -> int:
     return 0
 
 
+async def _daemon_status(socket_path: Path) -> dict[str, Any] | None:
+    """Return the running daemon's status payload, or ``None`` if no daemon is running."""
+
+    try:
+        return await request_daemon({"type": "status"}, start_if_needed=False, socket_path=socket_path)
+    except DaemonError:
+        return None
+
+
+def _restore_command_for_status(status: LightStatus) -> tuple[int, bytes, str] | None:
+    """Translate a known ``0xDB`` status report into the command that restores it."""
+
+    if not status.is_on:
+        return COMMAND_ON_OFF, off_parameters(), "off"
+    if not 1 <= status.brightness <= 100:
+        return None
+    if (status.red, status.green, status.blue) != (0, 0, 0):
+        return (
+            COMMAND_RGB,
+            rgb_parameters(status.red, status.green, status.blue, status.brightness),
+            f"rgb #{status.red:02x}{status.green:02x}{status.blue:02x}, brightness {status.brightness}",
+        )
+    if status.white > 0:
+        return (
+            COMMAND_WHITE,
+            white_parameters(status.brightness),
+            f"white, brightness {status.brightness}",
+        )
+    return None
+
+
+async def _capture_flash_status(arguments: argparse.Namespace) -> StatusCapture:
+    """Read a light's reported status before flashing, honoring ``--wait-for-connection``."""
+
+    waiting_reported = False
+    while True:
+        try:
+            return await capture_status(
+                arguments.address,
+                mesh_name=arguments.mesh_name,
+                password=arguments.password,
+                scan_timeout=arguments.scan_timeout,
+                connect_timeout=arguments.connect_timeout,
+                listen_seconds=arguments.state_timeout,
+                query=True,
+                stop_at_status=True,
+            )
+        except InitialConnectionError:
+            if not arguments.wait_for_connection or arguments.address is None:
+                raise
+            if not waiting_reported:
+                print(
+                    f"Waiting for {arguments.address} to advertise and accept a Bluetooth connection; "
+                    "press Ctrl-C to stop."
+                )
+                waiting_reported = True
+            await asyncio.sleep(1.0)
+
+
+def _flash_group_program(
+    flash_params: bytes, flash_desc: str, count: int, duration: float
+) -> tuple[ScriptStep, ...]:
+    """Build the flash steps for a group (without restore, as group state is unknown)."""
+
+    steps: list[ScriptStep] = []
+    line = 1
+    for index in range(count):
+        if index > 0:
+            steps.append(LightCommand(line, "off", COMMAND_ON_OFF, off_parameters(), report=False))
+            line += 1
+            steps.append(Delay(line, duration, report=False))
+            line += 1
+        steps.append(LightCommand(line, flash_desc, COMMAND_RGB, flash_params, report=False))
+        line += 1
+        if index + 1 < count:
+            steps.append(Delay(line, duration, report=False))
+            line += 1
+    return tuple(steps)
+
+
+async def _run_flash(arguments: argparse.Namespace) -> int:
+    """Flash a colour for notifications, restoring the previous state only if known."""
+
+    red, green, blue = parse_color(arguments.color)
+    flash_params = rgb_parameters(red, green, blue, arguments.brightness)
+    if arguments.count < 1:
+        raise BleMeshError("--count must be at least 1")
+    if arguments.state_timeout <= 0:
+        raise BleMeshError("--state-timeout must be positive")
+    if arguments.keepalive_seconds is not None and not 0 <= arguments.keepalive_seconds <= MAX_IDLE_TIMEOUT:
+        raise DaemonError(f"keepalive timeout must be from 0 through {MAX_IDLE_TIMEOUT:g} seconds")
+
+    flash_desc = f"colour rgb #{red:02x}{green:02x}{blue:02x}, brightness {arguments.brightness}"
+    light_name = getattr(arguments, "light", None)
+    if light_name is not None:
+        registry = config.LightRegistry() if config.is_address(light_name) else config.load_lights()
+        light = config.resolve_light(registry, light_name)
+        if light.is_group:
+            if not arguments.no_restore:
+                print(f"Group {light.name}: previous state is unknown; flashing without restoring.")
+            if arguments.keepalive_seconds is None:
+                arguments.keepalive_seconds = min(MAX_IDLE_TIMEOUT, max(10.0, arguments.duration + 10.0))
+            program = _flash_group_program(flash_params, flash_desc, arguments.count, arguments.duration)
+            result = await _run_group(arguments, light, "flash", program)
+            if result == EXIT_OK:
+                flashes = "1 flash" if arguments.count == 1 else f"{arguments.count} flashes"
+                print(f"Flashed {flash_desc} ({flashes}) on group {light.name}.")
+            return result
+        arguments.address = light.addresses[0]
+
+    socket_path = socket_path_for_address(arguments.address)
+    daemon_status = await _daemon_status(socket_path)
+    if arguments.keepalive_seconds is not None:
+        final_keepalive = arguments.keepalive_seconds
+    elif daemon_status is not None:
+        final_keepalive = float(daemon_status.get("idle_timeout", 60.0))
+    else:
+        final_keepalive = 0.0
+
+    restore_command: tuple[int, bytes, str] | None = None
+    if not arguments.no_restore:
+        if daemon_status is not None:
+            print("Previous state is unknown while a keepalive daemon holds the connection; flashing without restoring.")
+        else:
+            try:
+                capture = await _capture_flash_status(arguments)
+            except StatusReadError:
+                print("Previous state could not be read; flashing without restoring.")
+            else:
+                if arguments.address is None:
+                    arguments.address = capture.info.address
+                    socket_path = socket_path_for_address(arguments.address)
+                if capture.status is None:
+                    print("Previous state is unknown (no status reply); flashing without restoring.")
+                else:
+                    restore_command = _restore_command_for_status(capture.status)
+                    if restore_command is None:
+                        print("Previous state is unknown; flashing without restoring.")
+
+    actions: list[tuple[int, bytes, str, float]] = []
+    for index in range(arguments.count):
+        if index > 0:
+            actions.append((COMMAND_ON_OFF, off_parameters(), "off", arguments.duration))
+        needs_delay = (index + 1 < arguments.count) or (restore_command is not None)
+        actions.append((COMMAND_RGB, flash_params, flash_desc, arguments.duration if needs_delay else 0.0))
+    if restore_command is not None:
+        actions.append((*restore_command, 0.0))
+
+    last_response: dict[str, Any] = {}
+    for index, (opcode, parameters, description, delay) in enumerate(actions):
+        is_last = index + 1 == len(actions)
+        arguments.keepalive_seconds = (
+            final_keepalive if is_last else min(MAX_IDLE_TIMEOUT, max(final_keepalive, delay + 10.0))
+        )
+        last_response = await _send_command(arguments, socket_path, opcode, parameters, description, report=False)
+        if delay > 0:
+            await asyncio.sleep(delay)
+
+    target_label = str(last_response.get("address") or arguments.address or "light")
+    flashes = "1 flash" if arguments.count == 1 else f"{arguments.count} flashes"
+    if restore_command is not None:
+        print(f"Flashed {flash_desc} ({flashes}) on {target_label} and restored previous state ({restore_command[2]}).")
+    else:
+        print(f"Flashed {flash_desc} ({flashes}) on {target_label}.")
+    return EXIT_OK
+
+
 async def run(arguments: argparse.Namespace) -> int:
     if arguments.command == "scan":
+        if arguments.timeout <= 0:
+            raise BleMeshError("--timeout must be positive")
         lights = await discover_lights(arguments.timeout)
+        aliases = _aliases_by_address()
+        if arguments.json:
+            payload = [_light_to_dict(light, aliases.get(light.info.address.upper(), ())) for light in lights]
+            print(json.dumps(payload, indent=2))
+            return EXIT_OK if lights else EXIT_FAILURE
         if not lights:
             print("No compatible Telink lights found.")
-            return 1
-        aliases = _aliases_by_address()
+            return EXIT_FAILURE
         for light in lights:
             print(_format_light(light, aliases.get(light.info.address.upper(), ())))
-        return 0
+        return EXIT_OK
+    if arguments.command == "completions":
+        sys.stdout.write(completions.render_completions(arguments.shell, build_parser()))
+        return EXIT_OK
+    if arguments.command == "flash":
+        return await _run_flash(arguments)
     if arguments.command == "state":
         return await _run_state(arguments)
     if arguments.command == "doctor":
@@ -1253,6 +1550,7 @@ async def run(arguments: argparse.Namespace) -> int:
 
     socket_path = socket_path_for_address(arguments.address)
     if arguments.command == "daemon":
+        as_json = bool(getattr(arguments, "json", False))
         try:
             response = await request_daemon(
                 {"type": arguments.action},
@@ -1261,12 +1559,17 @@ async def run(arguments: argparse.Namespace) -> int:
             )
         except DaemonError:
             if arguments.action == "status":
-                print("No keepalive daemon is running.")
-                return 1
+                if as_json:
+                    print(json.dumps(_daemon_status_dict(None, socket_path), indent=2))
+                else:
+                    print("No keepalive daemon is running.")
+                return EXIT_FAILURE
             print("No keepalive daemon was running.")
-            return 0
+            return EXIT_OK
         if arguments.action == "stop":
             print("Keepalive daemon stopped.")
+        elif as_json:
+            print(json.dumps(_daemon_status_dict(response, socket_path), indent=2))
         elif response["connected"]:
             print(
                 f"Keepalive daemon connected to {response['address']} "
@@ -1275,16 +1578,16 @@ async def run(arguments: argparse.Namespace) -> int:
             )
         else:
             print("Keepalive daemon is starting a Bluetooth connection.")
-        return 0
+        return EXIT_OK
 
     if program is not None:
         assert source is not None
         await _run_program(source, program, _single_light_dispatcher(arguments, socket_path))
-        return 0
+        return EXIT_OK
 
     opcode, parameters, description = _one_shot_command(arguments)
     await _send_command(arguments, socket_path, opcode, parameters, description)
-    return 0
+    return EXIT_OK
 
 
 def main() -> None:
@@ -1293,9 +1596,9 @@ def main() -> None:
     try:
         raise SystemExit(asyncio.run(run(arguments)))
     except (BleMeshError, ConfigError, DaemonError, ScriptError, TelinkProtocolError, timers.TimerError) as exc:
-        parser.exit(2, f"blemeshctl: error: {exc}\n")
+        parser.exit(EXIT_ERROR, f"blemeshctl: error: {exc}\n")
     except KeyboardInterrupt:
-        parser.exit(130, "blemeshctl: interrupted\n")
+        parser.exit(EXIT_INTERRUPTED, "blemeshctl: interrupted\n")
 
 
 if __name__ == "__main__":

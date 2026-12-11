@@ -79,11 +79,13 @@ advertised Telink mesh address, product ID, and raw status byte:
 
 ```bash
 blemeshctl scan
+blemeshctl scan --json
 ```
 
 `rssi` is the signal strength in dBm; below about -85 dBm connections start to
-fail. If a command fails or no light shows up, run `blemeshctl doctor` (see
-[Troubleshooting](#troubleshooting)).
+fail. `--json` prints a JSON array of discovered lights (`[]` with exit status 1
+when none are found). If a command fails or no light shows up, run
+`blemeshctl doctor` (see [Troubleshooting](#troubleshooting)).
 
 Control a light by its MAC address:
 
@@ -150,11 +152,14 @@ explicitly:
 
 ```bash
 blemeshctl daemon status --address A4:C1:38:93:1B:72
+blemeshctl daemon status --address A4:C1:38:93:1B:72 --json
 blemeshctl daemon stop --address A4:C1:38:93:1B:72
 ```
 
-`--keepalive-seconds` sets the idle time, up to one hour. Use
-`--keepalive-seconds 0` to close the connection right after the command.
+`daemon status --json` prints a JSON object with `running`, `connected`,
+`address`, `mesh_address`, `idle_timeout`, and `socket_path` (exiting 1 when no
+daemon is running). `--keepalive-seconds` sets the idle time, up to one hour.
+Use `--keepalive-seconds 0` to close the connection right after the command.
 
 ### Reading a light's state
 
@@ -197,6 +202,60 @@ press `Ctrl-C` to stop waiting. Scripts wait by default when given an
 
 If the link drops after a command was sent, that command is not retried,
 because its outcome is unknown.
+
+### Notification flashes
+
+`flash` pulses a colour for shell notifications such as a finished build:
+
+```bash
+make; blemeshctl flash red
+blemeshctl flash green --light desk --count 3 --duration 250ms
+blemeshctl flash '#ff8800' --brightness 60 --no-restore --address A4:C1:38:93:1B:72
+```
+
+The colour accepts a name (`red`, `green`, `blue`, `yellow`, `orange`, `cyan`,
+`magenta`, `purple`, `pink`, `white`) or six hex digits. Options:
+
+- `--brightness N` — brightness 1–100 (default `100`)
+- `--count N` — number of flashes (default `2`)
+- `--duration DURATION` — length of each flash and gap, such as `250ms` or `0.4s` (default `0.4s`)
+- `--state-timeout SECONDS` — how long to wait for the light's reported state (default `3`)
+- `--no-restore` — skip reading the previous state and do not restore afterwards
+
+For a single light when no keepalive daemon holds the connection, `flash` reads
+the light's state first (the same mechanism as `state`) and restores the
+previous state (`off`, RGB colour, or white) afterwards **only if the light
+reported it**. If no reply arrives, a keepalive daemon holds the connection,
+`--no-restore` is passed, or `--light` names a group, `flash` does not guess
+and leaves the light on the flash colour. When no daemon was running beforehand,
+`flash` closes its connection as soon as it finishes (`--keepalive-seconds 0` by
+default) so repeated flashes and the phone app are not blocked.
+
+### Shell completions
+
+`blemeshctl completions` prints completion scripts for `bash`, `zsh`, and `fish`:
+
+```bash
+# bash (add to ~/.bashrc, or save under ~/.local/share/bash-completion/completions/blemeshctl)
+source <(blemeshctl completions bash)
+
+# zsh (add to ~/.zshrc, or save as _blemeshctl in a directory on $fpath)
+source <(blemeshctl completions zsh)
+
+# fish
+blemeshctl completions fish > ~/.config/fish/completions/blemeshctl.fish
+```
+
+### Exit codes
+
+`blemeshctl` uses stable exit codes (unchanged when `--json` is passed):
+
+| Code | Meaning |
+| --- | --- |
+| `0` | Success. |
+| `1` | Command ran cleanly, but the expected result was absent, incomplete, or failed a check: `scan` found no lights, `daemon status` found no running daemon, `state` received no reply (`unknown`), `probe-state` received no notifications, `doctor` failed a check, `timers cancel` targeted an already-finished timer, or a group command failed on one or more members. |
+| `2` | Usage error, invalid argument or flag, invalid configuration or script, protocol/daemon error, or Bluetooth connection/command failure. |
+| `130` | Interrupted with `Ctrl-C` (`SIGINT`). |
 
 ## Scripts
 

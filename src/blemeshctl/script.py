@@ -113,7 +113,9 @@ def _source_lines(text: str, source: str) -> tuple[_SourceLine, ...]:
     return tuple(lines)
 
 
-def _parse_duration(value: str, source: str, line: _SourceLine) -> float:
+def parse_duration(value: str) -> float:
+    """Parse a positive duration such as ``250ms``, ``0.5s``, ``1s``, or ``2m``."""
+
     lowered = value.lower()
     multiplier = 1.0
     for suffix, suffix_multiplier in (("ms", 0.001), ("s", 1.0), ("m", 60.0)):
@@ -124,10 +126,20 @@ def _parse_duration(value: str, source: str, line: _SourceLine) -> float:
     try:
         seconds = float(lowered) * multiplier
     except ValueError as exc:
-        raise _error(source, line, "wait must be a positive duration such as 250ms, 1s, or 2m") from exc
+        raise ScriptError("duration must be a positive value such as 250ms, 1s, or 2m") from exc
     if not math.isfinite(seconds) or seconds <= 0:
-        raise _error(source, line, "wait must be a positive, finite duration")
+        raise ScriptError("duration must be a positive, finite value")
     return seconds
+
+
+def _parse_duration(value: str, source: str, line: _SourceLine) -> float:
+    try:
+        return parse_duration(value)
+    except ScriptError as exc:
+        message = str(exc)
+        if "finite" in message:
+            raise _error(source, line, "wait must be a positive, finite duration") from exc
+        raise _error(source, line, "wait must be a positive duration such as 250ms, 1s, or 2m") from exc
 
 
 def _parse_white(words: Sequence[str], source: str, line: _SourceLine) -> LightCommand:

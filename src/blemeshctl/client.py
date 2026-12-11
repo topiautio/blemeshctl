@@ -8,7 +8,7 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
-from bleak import BleakClient, BleakScanner
+from bleak import BleakClient, BleakError, BleakScanner
 
 from .att import BDADDR_LE_PUBLIC, BDADDR_LE_RANDOM, AttClient, AttError, AttTransport, L2capAttTransport
 
@@ -57,6 +57,10 @@ class LightUnavailableError(InitialConnectionError):
     """The explicitly selected light was not advertising a usable Telink payload."""
 
 
+class StatusReadError(BleMeshError):
+    """Status read-back failed over the direct ATT link."""
+
+
 def validate_target_mesh_address(mesh_address: int | None) -> None:
     """Reject a destination that is not one light's 16-bit mesh address."""
 
@@ -100,7 +104,10 @@ class DiscoveredLight:
 async def discover_lights(timeout: float = 8.0) -> list[DiscoveredLight]:
     """Discover advertising Telink lights without connecting to them."""
 
-    results = await BleakScanner.discover(timeout=timeout, return_adv=True)
+    try:
+        results = await BleakScanner.discover(timeout=timeout, return_adv=True)
+    except (BleakError, OSError) as exc:
+        raise BleMeshError(f"Bluetooth scan failed: {exc}") from exc
     if not isinstance(results, dict):
         raise BleMeshError("this Bleak version did not return advertisement data")
 
@@ -148,7 +155,10 @@ async def select_light(address: str | None, timeout: float) -> DiscoveredLight:
             selected = DiscoveredLight(device=device, info=info)
             return True
 
-        await BleakScanner.find_device_by_filter(matches_target, timeout=timeout)
+        try:
+            await BleakScanner.find_device_by_filter(matches_target, timeout=timeout)
+        except (BleakError, OSError) as exc:
+            raise BleMeshError(f"Bluetooth scan failed: {exc}") from exc
         if selected is not None:
             return selected
         raise LightUnavailableError(f"{normalized} was not advertising as a compatible Telink light")
@@ -404,7 +414,7 @@ def capture_status_sync(
             notify_handle = handles[NOTIFY_UUID]
             command_handle = handles[COMMAND_UUID]
         except KeyError as exc:
-            raise BleMeshError(f"the light lacks Telink characteristic {exc.args[0]}") from exc
+            raise StatusReadError(f"the light lacks Telink characteristic {exc.args[0]}") from exc
         pair_request, local_random = build_pair_request(mesh_name, password)
         att.write(pair_handle, pair_request)
         sleep(0.2)
@@ -437,13 +447,13 @@ def capture_status_sync(
                     break
         return StatusCapture(info, status, captured)
     except AttError as exc:
-        raise BleMeshError(f"status read failed: {exc}") from exc
+        raise StatusReadError(f"status read failed: {exc}") from exc
     finally:
         att.close()
 
 
 async def capture_status(
-    address: str,
+    address: str | None,
     mesh_name: str = DEFAULT_MESH_NAME,
     password: str = DEFAULT_PASSWORD,
     scan_timeout: float = DEFAULT_CONNECTION_SCAN_TIMEOUT,
@@ -452,7 +462,7 @@ async def capture_status(
     query: bool = True,
     stop_at_status: bool = True,
 ) -> StatusCapture:
-    """Find one light by address and read its status over a direct ATT link."""
+    """Find one light and read its status over a direct ATT link."""
 
     if listen_seconds <= 0:
         raise ValueError("listen time must be positive")
