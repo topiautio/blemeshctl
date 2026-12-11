@@ -19,9 +19,11 @@ enum class BlockKind(val background: Int, val edge: Int) {
 object BlockStyle {
     fun kind(block: Block): BlockKind = when (block) {
         Block.On, Block.Off, is Block.Colour, is Block.White -> BlockKind.LIGHT
-        is Block.Wait -> BlockKind.TIME
+        is Block.Wait, is Block.WaitUntil -> BlockKind.TIME
         is Block.Container -> BlockKind.REPEAT
-        is Block.Rainbow -> BlockKind.EFFECT
+        is Block.Rainbow, is Block.Fade -> BlockKind.EFFECT
+        is Block.SetVar -> BlockKind.NOTE
+        is Block.DynamicLine -> if (block.isLightCommand) BlockKind.LIGHT else BlockKind.TIME
         is Block.Comment -> BlockKind.NOTE
     }
 
@@ -29,9 +31,10 @@ object BlockStyle {
         Block.On, Block.Off -> R.drawable.ic_power
         is Block.Colour -> R.drawable.ic_droplet
         is Block.White -> R.drawable.ic_sun
-        is Block.Wait -> R.drawable.ic_clock
+        is Block.Wait, is Block.WaitUntil -> R.drawable.ic_clock
         is Block.Container -> R.drawable.ic_repeat
-        is Block.Rainbow -> R.drawable.ic_rainbow
+        is Block.Rainbow, is Block.Fade -> R.drawable.ic_rainbow
+        is Block.SetVar, is Block.DynamicLine -> R.drawable.ic_code
         is Block.Comment -> R.drawable.ic_note
     }
 
@@ -41,9 +44,13 @@ object BlockStyle {
         is Block.Colour -> R.string.block_colour
         is Block.White -> R.string.block_white
         is Block.Wait -> R.string.block_wait
+        is Block.WaitUntil -> R.string.block_wait_until
         is Block.Repeat -> R.string.block_repeat
         is Block.Forever -> R.string.block_forever
         is Block.Rainbow -> R.string.block_rainbow
+        is Block.Fade -> R.string.block_fade
+        is Block.SetVar -> R.string.block_set_var
+        is Block.DynamicLine -> R.string.block_dynamic_line
         is Block.Comment -> R.string.block_comment
     }
 
@@ -52,6 +59,10 @@ object BlockStyle {
         BlockProblem.Kind.NO_LIGHT_COMMAND -> R.string.block_problem_no_light
         BlockProblem.Kind.EMPTY_BODY -> R.string.block_problem_empty_body
         BlockProblem.Kind.ENDLESS_WITHOUT_WAIT -> R.string.block_problem_endless
+        BlockProblem.Kind.UNKNOWN_VARIABLE -> R.string.block_problem_unknown_var
+        BlockProblem.Kind.FADE_WITHOUT_STATE -> R.string.block_problem_fade_state
+        BlockProblem.Kind.TOO_DEEP -> R.string.block_problem_too_deep
+        BlockProblem.Kind.TOO_MANY_VARIABLES -> R.string.block_problem_too_many_vars
     }
 }
 

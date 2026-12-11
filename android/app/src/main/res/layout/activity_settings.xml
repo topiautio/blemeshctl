@@ -156,6 +156,72 @@
                 android:accessibilityHeading="true"
                 android:paddingStart="4dp"
                 android:paddingEnd="4dp"
+                android:text="@string/settings_external_intents"
+                android:textAppearance="@style/TextAppearance.BleMeshCtl.Section"
+                tools:targetApi="p" />
+
+            <CheckBox
+                android:id="@+id/externalIntentsCheckBox"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:minHeight="48dp"
+                android:saveEnabled="false"
+                android:text="@string/settings_external_intents_enable"
+                android:textAppearance="@style/TextAppearance.BleMeshCtl" />
+
+            <TextView
+                android:id="@+id/externalTokenText"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:paddingStart="4dp"
+                android:paddingEnd="4dp"
+                android:paddingTop="4dp"
+                android:paddingBottom="4dp"
+                android:textAppearance="@style/TextAppearance.BleMeshCtl.Caption"
+                android:textIsSelectable="true" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:orientation="horizontal">
+
+                <Button
+                    android:id="@+id/copyTokenButton"
+                    style="@style/Widget.BleMeshCtl.Button"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginEnd="4dp"
+                    android:layout_weight="1"
+                    android:text="@string/settings_external_copy_token" />
+
+                <Button
+                    android:id="@+id/regenerateTokenButton"
+                    style="@style/Widget.BleMeshCtl.Button"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="4dp"
+                    android:layout_weight="1"
+                    android:text="@string/settings_external_regenerate_token" />
+            </LinearLayout>
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:paddingStart="4dp"
+                android:paddingEnd="4dp"
+                android:text="@string/settings_external_intents_help"
+                android:textAppearance="@style/TextAppearance.BleMeshCtl.Caption" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="24dp"
+                android:accessibilityHeading="true"
+                android:paddingStart="4dp"
+                android:paddingEnd="4dp"
                 android:text="@string/settings_diagnostics"
                 android:textAppearance="@style/TextAppearance.BleMeshCtl.Section"
                 tools:targetApi="p" />

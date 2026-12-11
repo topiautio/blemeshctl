@@ -270,5 +270,8 @@ class TimerRunnerTests {
         assertEquals(6, TimerRunner.countCommands(program("repeat 3:\n  on\n  off\n")))
         assertEquals(1530, TimerRunner.countCommands(program("rainbow 1s\n")))
         assertEquals(2.0, TimerRunner.longestWaitSeconds(program("rainbow 2s\n")), 0.0)
+        assertNull(TimerRunner.countCommands(program("fade ff0000 to 0000ff over 2s\n")))
+        assertEquals(86_400.0, TimerRunner.longestWaitSeconds(program("on\nwait until 07:00\noff\n")), 0.0)
+        assertEquals(3, TimerRunner.finalOffLine(program("on\nwait until 07:00\noff\n")) ?: 0)
     }
 }

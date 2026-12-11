@@ -2,11 +2,21 @@ package io.github.topiautio.blemeshctl.timer
 
 import io.github.topiautio.blemeshctl.protocol.TelinkProtocol
 import io.github.topiautio.blemeshctl.script.BleMeshScript
+import io.github.topiautio.blemeshctl.script.DurationLiteral
+import io.github.topiautio.blemeshctl.script.DynamicColorStep
+import io.github.topiautio.blemeshctl.script.DynamicRainbowStep
+import io.github.topiautio.blemeshctl.script.DynamicRepeatStep
+import io.github.topiautio.blemeshctl.script.DynamicWaitStep
+import io.github.topiautio.blemeshctl.script.DynamicWhiteStep
+import io.github.topiautio.blemeshctl.script.FadeStep
 import io.github.topiautio.blemeshctl.script.LightCommand
 import io.github.topiautio.blemeshctl.script.LoopStep
 import io.github.topiautio.blemeshctl.script.RainbowStep
+import io.github.topiautio.blemeshctl.script.RandomDurationRange
 import io.github.topiautio.blemeshctl.script.ScriptStep
+import io.github.topiautio.blemeshctl.script.SetVarStep
 import io.github.topiautio.blemeshctl.script.WaitStep
+import io.github.topiautio.blemeshctl.script.WaitUntilStep
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlin.math.max
@@ -196,18 +206,19 @@ class TimerRunner(
         private const val WAKE_CHUNK_MILLIS = 30_000L
         private const val LATE_NOTE_MILLIS = 60_000L
 
-        /** How many commands a program sends, or null when it never ends. */
+        /** How many commands a program sends, or null when it never ends or is dynamic. */
         fun countCommands(program: List<ScriptStep>): Int? {
             var total = 0
             for (step in program) {
                 when (step) {
-                    is LightCommand -> total += 1
-                    is RainbowStep -> total += BleMeshScript.rainbowColors.size
+                    is LightCommand, is DynamicColorStep, is DynamicWhiteStep -> total += 1
+                    is RainbowStep, is DynamicRainbowStep -> total += BleMeshScript.rainbowColors.size
+                    is FadeStep, is DynamicRepeatStep -> return null
                     is LoopStep -> {
                         val count = step.count ?: return null
                         total += count * (countCommands(step.body) ?: return null)
                     }
-                    is WaitStep -> Unit
+                    is WaitStep, is DynamicWaitStep, is WaitUntilStep, is SetVarStep -> Unit
                 }
             }
             return total
@@ -220,17 +231,36 @@ class TimerRunner(
                 when (step) {
                     is WaitStep -> longest = max(longest, step.milliseconds / 1000.0)
                     is RainbowStep -> longest = max(longest, step.milliseconds / 1000.0)
+                    is DynamicWaitStep -> longest = max(longest, dynamicWaitSeconds(step.durationExpr))
+                    is DynamicRainbowStep -> longest = max(longest, dynamicWaitSeconds(step.durationExpr))
+                    is WaitUntilStep -> longest = max(longest, 86_400.0)
+                    is FadeStep -> {
+                        val fadeStepSeconds = BleMeshScript.FADE_MIN_STEP_MS / 1000.0
+                        val dur = step.durationExpr
+                        longest = if (dur is DurationLiteral) {
+                            max(longest, min(dur.milliseconds / 1000.0, fadeStepSeconds))
+                        } else {
+                            max(longest, fadeStepSeconds)
+                        }
+                    }
                     is LoopStep -> longest = max(longest, longestWaitSeconds(step.body))
-                    is LightCommand -> Unit
+                    is DynamicRepeatStep -> longest = max(longest, longestWaitSeconds(step.body))
+                    is LightCommand, is DynamicColorStep, is DynamicWhiteStep, is SetVarStep -> Unit
                 }
             }
             return longest
         }
 
+        private fun dynamicWaitSeconds(expr: io.github.topiautio.blemeshctl.script.ValueExpr): Double = when (expr) {
+            is DurationLiteral -> expr.milliseconds / 1000.0
+            is RandomDurationRange -> expr.highMillis / 1000.0
+            else -> MAX_HOLD_WAIT_SECONDS + 1.0
+        }
+
         /** Source line of a top-level `off` that ends the program (ignoring trailing waits), else null. */
         fun finalOffLine(program: List<ScriptStep>): Int? {
             for (step in program.asReversed()) {
-                if (step is WaitStep) continue
+                if (step is WaitStep || step is DynamicWaitStep || step is WaitUntilStep || step is SetVarStep) continue
                 return if (step is LightCommand && step.opcode == TelinkProtocol.COMMAND_ON_OFF &&
                     step.parameters.contentEquals(TelinkProtocol.offParameters())
                 ) {

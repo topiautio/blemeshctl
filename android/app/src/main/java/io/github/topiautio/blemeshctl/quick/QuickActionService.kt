@@ -62,6 +62,9 @@ class QuickActionService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         lastStartId = startId
+        if (intent?.action == ACTION_EXTERNAL) {
+            return startExternalCommand(intent)
+        }
         val source = intent?.getStringExtra(EXTRA_SOURCE)
         val kind = intent?.getStringExtra(EXTRA_KIND)?.let { name -> QuickKind.entries.firstOrNull { it.name == name } }
         val action = if (source != null && kind != null) {
@@ -115,6 +118,53 @@ class QuickActionService : Service() {
                 QuickRuns.finish(source)
                 active--
                 refreshSurfaces(this@QuickActionService)
+                stopIfIdle()
+            }
+        }
+        return START_NOT_STICKY
+    }
+
+    private fun startExternalCommand(intent: Intent): Int {
+        val parsed = parseExternalCommand(intent)
+        val action = parsed?.first
+        val description = parsed?.second ?: getString(R.string.app_name)
+        val targetName = action?.target?.let(::displayName) ?: getString(R.string.app_name)
+        if (!enterForeground(targetName)) {
+            stopIfIdle()
+            return START_NOT_STICKY
+        }
+        if (action == null) {
+            stopIfIdle()
+            return START_NOT_STICKY
+        }
+        if (!QuickRuns.start(EXTERNAL_SOURCE)) {
+            stopIfIdle()
+            return START_NOT_STICKY
+        }
+        active++
+        val controller = ControlHub.attach(this)
+        scope.launch {
+            try {
+                val result = try {
+                    controller.runQuickAction(action)
+                } catch (exception: CancellationException) {
+                    throw exception
+                } catch (exception: Exception) {
+                    Log.w(TAG, "external command failed", exception)
+                    null
+                }
+                val outcome = result?.outcome ?: QuickOutcome.FAILED
+                texts.failureMessageForLabel(
+                    description,
+                    outcome,
+                    System.currentTimeMillis(),
+                    result?.detail,
+                    targetName,
+                )?.let(::postFailure)
+            } finally {
+                ControlHub.detach()
+                QuickRuns.finish(EXTERNAL_SOURCE)
+                active--
                 stopIfIdle()
             }
         }
@@ -209,8 +259,19 @@ class QuickActionService : Service() {
 
     companion object {
         private const val TAG = "QuickActionService"
+        private const val ACTION_EXTERNAL = "io.github.topiautio.blemeshctl.internal.EXTERNAL_ACTION"
+        private const val EXTERNAL_SOURCE = "external"
         private const val EXTRA_SOURCE = "source"
         private const val EXTRA_KIND = "kind"
+        private const val EXTRA_TARGET_KIND = "target_kind"
+        private const val EXTRA_TARGET_VALUE = "target_value"
+        private const val EXTRA_ACTION_TYPE = "action_type"
+        private const val EXTRA_RED = "red"
+        private const val EXTRA_GREEN = "green"
+        private const val EXTRA_BLUE = "blue"
+        private const val EXTRA_BRIGHTNESS = "brightness"
+        private const val EXTRA_SCENE = "scene"
+        private const val EXTRA_DESCRIPTION = "description"
         private const val CHANNEL_ONGOING = "quick_running"
         private const val CHANNEL_RESULT = "quick_result"
         private const val ONGOING_ID = 3
@@ -222,6 +283,82 @@ class QuickActionService : Service() {
                 .putExtra(EXTRA_KIND, kind.name)
                 // Distinct data keeps one widget's buttons from sharing a PendingIntent.
                 .setData(android.net.Uri.parse("blemeshctl-quick://$source/${kind.name}"))
+
+        /** Build an internal intent carrying a pre-authorized external command from receiver/NFC activity. */
+        fun externalIntent(context: Context, action: QuickAction, description: String): Intent {
+            val intent = Intent(context, QuickActionService::class.java)
+                .setAction(ACTION_EXTERNAL)
+                .putExtra(EXTRA_DESCRIPTION, description)
+            when (val target = action.target) {
+                is ControlTarget.Light -> {
+                    intent.putExtra(EXTRA_TARGET_KIND, "light")
+                    intent.putExtra(EXTRA_TARGET_VALUE, target.address)
+                }
+                is ControlTarget.Group -> {
+                    intent.putExtra(EXTRA_TARGET_KIND, "group")
+                    intent.putExtra(EXTRA_TARGET_VALUE, target.name)
+                }
+            }
+            when (action) {
+                is QuickAction.Power -> {
+                    intent.putExtra(EXTRA_ACTION_TYPE, if (action.on) "on" else "off")
+                }
+                is QuickAction.Toggle -> {
+                    intent.putExtra(EXTRA_ACTION_TYPE, "toggle")
+                }
+                is QuickAction.Colour -> {
+                    intent.putExtra(EXTRA_ACTION_TYPE, "color")
+                    intent.putExtra(EXTRA_RED, action.red)
+                    intent.putExtra(EXTRA_GREEN, action.green)
+                    intent.putExtra(EXTRA_BLUE, action.blue)
+                    intent.putExtra(EXTRA_BRIGHTNESS, action.brightness)
+                }
+                is QuickAction.White -> {
+                    intent.putExtra(EXTRA_ACTION_TYPE, "white")
+                    intent.putExtra(EXTRA_BRIGHTNESS, action.brightness)
+                }
+                is QuickAction.ApplyScene -> {
+                    intent.putExtra(EXTRA_ACTION_TYPE, "scene")
+                    intent.putExtra(EXTRA_SCENE, action.scene)
+                }
+            }
+            return intent
+        }
+
+        private fun parseExternalCommand(intent: Intent): Pair<QuickAction, String>? {
+            val targetKind = intent.getStringExtra(EXTRA_TARGET_KIND)
+            val targetValue = intent.getStringExtra(EXTRA_TARGET_VALUE) ?: return null
+            val target: ControlTarget = when (targetKind) {
+                "light" -> ControlTarget.Light(targetValue)
+                "group" -> ControlTarget.Group(targetValue)
+                else -> return null
+            }
+            val action: QuickAction = when (intent.getStringExtra(EXTRA_ACTION_TYPE)) {
+                "on" -> QuickAction.Power(target, on = true)
+                "off" -> QuickAction.Power(target, on = false)
+                "toggle" -> (target as? ControlTarget.Light)?.let { QuickAction.Toggle(it) } ?: return null
+                "color" -> {
+                    val red = intent.getIntExtra(EXTRA_RED, -1)
+                    val green = intent.getIntExtra(EXTRA_GREEN, -1)
+                    val blue = intent.getIntExtra(EXTRA_BLUE, -1)
+                    val brightness = intent.getIntExtra(EXTRA_BRIGHTNESS, -1)
+                    if (red !in 0..255 || green !in 0..255 || blue !in 0..255 || brightness !in 1..100) return null
+                    QuickAction.Colour(target, red, green, blue, brightness)
+                }
+                "white" -> {
+                    val brightness = intent.getIntExtra(EXTRA_BRIGHTNESS, -1)
+                    if (brightness !in 1..100) return null
+                    QuickAction.White(target, brightness)
+                }
+                "scene" -> {
+                    val scene = intent.getStringExtra(EXTRA_SCENE)?.takeIf { it.isNotEmpty() } ?: return null
+                    QuickAction.ApplyScene(target, scene)
+                }
+                else -> return null
+            }
+            val description = intent.getStringExtra(EXTRA_DESCRIPTION) ?: action.toString()
+            return action to description
+        }
 
         fun quickStore(context: Context): QuickStore =
             QuickStore(SharedPreferencesLibraryStorage(context, QUICK_PREFERENCES))

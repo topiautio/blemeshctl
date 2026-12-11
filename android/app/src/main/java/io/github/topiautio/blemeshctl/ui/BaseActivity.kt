@@ -245,6 +245,8 @@ abstract class BaseActivity : Activity() {
         const val REQUEST_ENABLE_BLUETOOTH = 101
         const val REQUEST_OPEN_SCRIPT = 102
         const val REQUEST_NOTIFICATIONS = 103
+        const val REQUEST_PICK_PHOTO = 104
+        const val REQUEST_TAKE_PHOTO = 105
         private const val REFRESH_MILLIS = 15_000L
     }
 }

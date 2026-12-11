@@ -77,16 +77,26 @@ class QuickTexts(private val text: TextSource, private val clockTime: (Long) -> 
     }
 
     /** Notification text after an action that did not complete; null when it did. */
-    fun failureMessage(record: QuickRecord, target: String, scene: String?): String? {
-        if (record.outcome == QuickOutcome.DONE) return null
+    fun failureMessage(record: QuickRecord, target: String, scene: String?): String? =
+        failureMessageForLabel(kindLabel(record.kind, scene), record.outcome, record.atMillis, record.detail, target)
+
+    /** Format a failure notification for an arbitrary action label (tiles, widgets, or external intents). */
+    fun failureMessageForLabel(
+        label: String,
+        outcome: QuickOutcome,
+        atMillis: Long,
+        detail: String?,
+        target: String,
+    ): String? {
+        if (outcome == QuickOutcome.DONE) return null
         val base = text.get(
             R.string.quick_notification_problem,
-            kindLabel(record.kind, scene),
+            label,
             target,
-            problem(record.outcome, clockTime(record.atMillis)),
+            problem(outcome, clockTime(atMillis)),
         )
-        val detail = record.detail?.takeIf { record.outcome in DETAILED }
-        return if (detail == null) base else "$base\n$detail"
+        val extra = detail?.takeIf { outcome in DETAILED }
+        return if (extra == null) base else "$base\n$extra"
     }
 
     private fun problem(outcome: QuickOutcome, time: String): String = when (outcome) {

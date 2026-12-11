@@ -20,6 +20,14 @@ private fun behaviour(steps: List<ScriptStep>): List<String> = steps.map { step 
         is WaitStep -> "wait ${step.milliseconds}"
         is RainbowStep -> "rainbow ${step.milliseconds}"
         is LoopStep -> "loop ${step.count} ${behaviour(step.body)}"
+        is SetVarStep -> "set ${step.name} ${step.expr}"
+        is DynamicColorStep -> "dcolor ${step.colorExpr} ${step.brightnessExpr}"
+        is DynamicWhiteStep -> "dwhite ${step.brightnessExpr}"
+        is DynamicWaitStep -> "dwait ${step.durationExpr}"
+        is DynamicRainbowStep -> "drainbow ${step.durationExpr}"
+        is WaitUntilStep -> "until ${step.hour}:${step.minute}"
+        is FadeStep -> "fade ${step.mode} ${step.startColor} ${step.startBrightness} ${step.endColor} ${step.endBrightness} ${step.toOff} ${step.durationExpr} ${step.implicitStart}"
+        is DynamicRepeatStep -> "drepeat ${step.countVar} ${behaviour(step.body)}"
     }
 }
 
@@ -124,7 +132,7 @@ class ScriptBlocksTextTests {
 
     @Test
     fun examplesKeepTheirBehaviourThroughBlocks() {
-        assertTrue(examples.size >= 5)
+        assertTrue(examples.size >= 14)
         for (file in examples) {
             val text = file.readText()
             val blocks = ScriptBlocks.fromText(text, file.name)
@@ -260,6 +268,32 @@ class ScriptBlocksTextTests {
         assertThrows(IllegalArgumentException::class.java) { Block.Wait(0) }
         assertThrows(IllegalArgumentException::class.java) { Block.Rainbow(-1) }
         assertThrows(IllegalArgumentException::class.java) { Block.Repeat(0) }
+        assertThrows(IllegalArgumentException::class.java) { Block.WaitUntil(24, 0) }
+        assertThrows(IllegalArgumentException::class.java) { Block.Fade("not-valid") }
+        assertThrows(IllegalArgumentException::class.java) { Block.SetVar("loop", "1") }
+    }
+
+    @Test
+    fun roundTripsExtendedInstructionsAndReportsSemanticProblems() {
+        val text = """
+            set n = 2
+            set c = #ff8800
+            wait until 07:00
+            repeat ${'$'}n:
+              color ${'$'}c random 20..80
+              wait random 100ms..300ms
+            fade brightness 50 over 1s
+        """.trimIndent()
+        val blocks = ScriptBlocks.fromText(text, "ext.blemesh")
+        assertEquals(emptyList<BlockProblem>(), ScriptBlocks.problems(blocks))
+        assertEquals(text + "\n", ScriptBlocks.toText(blocks))
+        assertEquals(blocks, ScriptBlocks.fromText(ScriptBlocks.toText(blocks)))
+
+        val badFade = ScriptBlocks.fromText("fade brightness 50 over 1s")
+        assertEquals(listOf(BlockProblem(listOf(0), BlockProblem.Kind.FADE_WITHOUT_STATE)), ScriptBlocks.problems(badFade))
+
+        val badVar = ScriptBlocks.fromText("color \$missing 50")
+        assertEquals(listOf(BlockProblem(listOf(0), BlockProblem.Kind.UNKNOWN_VARIABLE)), ScriptBlocks.problems(badVar))
     }
 
     @Test

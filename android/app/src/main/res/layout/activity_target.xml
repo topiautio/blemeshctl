@@ -174,73 +174,88 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="16dp"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
-
-                <io.github.topiautio.blemeshctl.color.ColorWheelView
-                    android:id="@+id/colourWheel"
-                    android:layout_width="180dp"
-                    android:layout_height="180dp" />
+                android:orientation="vertical">
 
                 <LinearLayout
-                    android:layout_width="0dp"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginStart="16dp"
-                    android:layout_weight="1"
-                    android:orientation="vertical">
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
 
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:labelFor="@+id/colourHexInput"
-                        android:text="@string/selected_colour"
-                        android:textAppearance="@style/TextAppearance.BleMeshCtl.Caption" />
+                    <io.github.topiautio.blemeshctl.color.ColorWheelView
+                        android:id="@+id/colourWheel"
+                        android:layout_width="180dp"
+                        android:layout_height="180dp" />
 
-                    <!-- The code is typed here; TargetActivity sends it once it is complete. -->
                     <LinearLayout
-                        android:layout_width="match_parent"
+                        android:layout_width="0dp"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="8dp"
-                        android:gravity="center_vertical"
-                        android:orientation="horizontal">
-
-                        <View
-                            android:id="@+id/colourSwatch"
-                            android:layout_width="36dp"
-                            android:layout_height="36dp"
-                            android:contentDescription="@string/selected_colour_preview" />
+                        android:layout_marginStart="16dp"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
 
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:layout_marginStart="8dp"
-                            android:fontFamily="monospace"
-                            android:importantForAccessibility="no"
-                            android:text="@string/colour_hash"
-                            android:textAppearance="@style/TextAppearance.BleMeshCtl" />
+                            android:labelFor="@+id/colourHexInput"
+                            android:text="@string/selected_colour"
+                            android:textAppearance="@style/TextAppearance.BleMeshCtl.Caption" />
 
-                        <EditText
-                            android:id="@+id/colourHexInput"
-                            android:layout_width="0dp"
+                        <!-- The code is typed here; TargetActivity sends it once it is complete. -->
+                        <LinearLayout
+                            android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:fontFamily="monospace"
-                            android:imeOptions="actionDone"
-                            android:importantForAutofill="no"
-                            android:inputType="textNoSuggestions|textCapCharacters"
-                            android:maxLines="1"
-                            android:minHeight="48dp"
-                            android:saveEnabled="false"
-                            android:textAppearance="@style/TextAppearance.BleMeshCtl" />
-                    </LinearLayout>
+                            android:layout_marginTop="8dp"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal">
 
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="8dp"
-                        android:text="@string/colour_wheel_hint"
-                        android:textAppearance="@style/TextAppearance.BleMeshCtl.Caption" />
+                            <View
+                                android:id="@+id/colourSwatch"
+                                android:layout_width="36dp"
+                                android:layout_height="36dp"
+                                android:contentDescription="@string/selected_colour_preview" />
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="8dp"
+                                android:fontFamily="monospace"
+                                android:importantForAccessibility="no"
+                                android:text="@string/colour_hash"
+                                android:textAppearance="@style/TextAppearance.BleMeshCtl" />
+
+                            <EditText
+                                android:id="@+id/colourHexInput"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:fontFamily="monospace"
+                                android:imeOptions="actionDone"
+                                android:importantForAutofill="no"
+                                android:inputType="textNoSuggestions|textCapCharacters"
+                                android:maxLines="1"
+                                android:minHeight="48dp"
+                                android:saveEnabled="false"
+                                android:textAppearance="@style/TextAppearance.BleMeshCtl" />
+                        </LinearLayout>
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="8dp"
+                            android:text="@string/colour_wheel_hint"
+                            android:textAppearance="@style/TextAppearance.BleMeshCtl.Caption" />
+                    </LinearLayout>
                 </LinearLayout>
+
+                <Button
+                    android:id="@+id/photoColorButton"
+                    style="@style/Widget.BleMeshCtl.Button"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:drawableStart="@drawable/ic_droplet"
+                    android:text="@string/photo_color_action" />
             </LinearLayout>
 
             <TextView
@@ -327,6 +342,22 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="@string/read_state_action" />
+
+                <Button
+                    android:id="@+id/circadianButton"
+                    style="@style/Widget.BleMeshCtl.Button"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:drawableStart="@drawable/ic_sun"
+                    android:text="@string/circadian_action" />
+
+                <Button
+                    android:id="@+id/audioReactiveButton"
+                    style="@style/Widget.BleMeshCtl.Button"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:drawableStart="@drawable/ic_rainbow"
+                    android:text="@string/audio_reactive_action" />
 
                 <Button
                     android:id="@+id/timerButton"

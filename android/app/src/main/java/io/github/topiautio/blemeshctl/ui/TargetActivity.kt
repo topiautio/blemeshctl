@@ -1,10 +1,17 @@
 package io.github.topiautio.blemeshctl.ui
 
+import android.app.AlertDialog
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.provider.MediaStore
 import android.view.View
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.Button
@@ -14,7 +21,9 @@ import android.widget.RadioGroup
 import android.widget.SeekBar
 import android.widget.TextView
 import io.github.topiautio.blemeshctl.R
+import io.github.topiautio.blemeshctl.color.CircadianCurve
 import io.github.topiautio.blemeshctl.color.ColorWheelView
+import io.github.topiautio.blemeshctl.color.DominantColor
 import io.github.topiautio.blemeshctl.color.HexColour
 import io.github.topiautio.blemeshctl.control.ControlState
 import io.github.topiautio.blemeshctl.control.ControlTarget
@@ -28,6 +37,7 @@ import io.github.topiautio.blemeshctl.library.SceneControls
 import io.github.topiautio.blemeshctl.library.SceneText
 import io.github.topiautio.blemeshctl.protocol.TelinkProtocol
 import io.github.topiautio.blemeshctl.timer.ResourceTextSource
+import java.time.ZonedDateTime
 import java.util.Locale
 
 /**
@@ -56,6 +66,9 @@ class TargetActivity : BaseActivity() {
     private lateinit var colourWheel: ColorWheelView
     private lateinit var colourSwatch: View
     private lateinit var colourHex: HexColourField
+    private lateinit var photoColorButton: Button
+    private lateinit var circadianButton: Button
+    private lateinit var audioReactiveButton: Button
     private lateinit var whiteHint: TextView
     private lateinit var brightnessLabel: TextView
     private lateinit var brightnessSeek: SeekBar
@@ -129,8 +142,17 @@ class TargetActivity : BaseActivity() {
         sentSwatch.visibility = if (rgb != null) View.VISIBLE else View.GONE
         if (rgb != null) sentSwatch.background = swatch(rgb, 6)
 
-        listOf<View>(onButton, offButton, colourWheel, brightnessSeek, editGroupButton, deleteGroupButton)
-            .forEach { it.isEnabled = !busy }
+        listOf<View>(
+            onButton,
+            offButton,
+            colourWheel,
+            brightnessSeek,
+            photoColorButton,
+            circadianButton,
+            audioReactiveButton,
+            editGroupButton,
+            deleteGroupButton,
+        ).forEach { it.isEnabled = !busy }
         colourHex.setEnabled(!busy)
         for (index in 0 until modeGroup.childCount) modeGroup.getChildAt(index).isEnabled = !busy
         renderScenes(state.scenes, busy)
@@ -228,6 +250,9 @@ class TargetActivity : BaseActivity() {
             settleMillis = HEX_SETTLE_MILLIS,
             onCommit = ::sendTypedColour,
         )
+        photoColorButton = findViewById(R.id.photoColorButton)
+        circadianButton = findViewById(R.id.circadianButton)
+        audioReactiveButton = findViewById(R.id.audioReactiveButton)
         whiteHint = findViewById(R.id.whiteHint)
         brightnessLabel = findViewById(R.id.brightnessLabel)
         brightnessSeek = findViewById(R.id.brightnessSeek)
@@ -302,6 +327,9 @@ class TargetActivity : BaseActivity() {
         }
         editGroupButton.setOnClickListener { currentGroup()?.let { group -> dialogs.editGroup(group, ::onGroupSaved) } }
         findViewById<View>(R.id.menuButton).setOnClickListener(::showMenu)
+        photoColorButton.setOnClickListener { showPhotoColorChoices() }
+        circadianButton.setOnClickListener { applyCircadian() }
+        audioReactiveButton.setOnClickListener { startActivity(AudioReactiveActivity.intent(this, target)) }
         findViewById<View>(R.id.timerButton).setOnClickListener { startActivity(TimerActivity.intent(this, target)) }
         deleteGroupButton.setOnClickListener {
             currentGroup()?.let { group -> dialogs.confirmDeleteGroup(group) { finish() } }
@@ -395,6 +423,144 @@ class TargetActivity : BaseActivity() {
         controller.settings.colour = HexColour.format(rgb).lowercase(Locale.ROOT)
         // The code may settle just after a switch to white, which must not send white again.
         if (!whiteMode) sendCurrentMode()
+    }
+
+    @Deprecated("Deprecated by Android")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        @Suppress("DEPRECATION")
+        super.onActivityResult(requestCode, resultCode, data)
+        if (resultCode != RESULT_OK || data == null) return
+        when (requestCode) {
+            REQUEST_PICK_PHOTO -> data.data?.let(::applyDominantFromUri)
+            REQUEST_TAKE_PHOTO -> {
+                val bitmap = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    data.extras?.getParcelable("data", Bitmap::class.java)
+                } else {
+                    @Suppress("DEPRECATION")
+                    data.extras?.getParcelable("data")
+                }
+                bitmap?.let(::applyDominantFromBitmap)
+            }
+        }
+    }
+
+    private fun showPhotoColorChoices() {
+        val options = arrayOf(
+            getString(R.string.photo_color_gallery),
+            getString(R.string.photo_color_camera),
+        )
+        AlertDialog.Builder(this)
+            .setTitle(R.string.photo_color_title)
+            .setItems(options) { _, which ->
+                when (which) {
+                    0 -> pickPhotoFromGallery()
+                    1 -> takePhotoForColor()
+                }
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
+    }
+
+    private fun pickPhotoFromGallery() {
+        val pick = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "image/*"
+        }
+        try {
+            @Suppress("DEPRECATION")
+            startActivityForResult(pick, REQUEST_PICK_PHOTO)
+        } catch (exception: ActivityNotFoundException) {
+            controller.showError(exception)
+        }
+    }
+
+    private fun takePhotoForColor() {
+        val capture = Intent(MediaStore.ACTION_IMAGE_CAPTURE)
+        try {
+            @Suppress("DEPRECATION")
+            startActivityForResult(capture, REQUEST_TAKE_PHOTO)
+        } catch (exception: ActivityNotFoundException) {
+            controller.showError(exception)
+        }
+    }
+
+    private fun applyDominantFromUri(uri: Uri) {
+        val bitmap = try {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+                controller.postStatus(getString(R.string.photo_color_unreadable))
+                return
+            }
+            var sampleSize = 1
+            while (bounds.outWidth / sampleSize > 256 || bounds.outHeight / sampleSize > 256) {
+                sampleSize *= 2
+            }
+            val options = BitmapFactory.Options().apply {
+                inSampleSize = sampleSize
+                inPreferredConfig = Bitmap.Config.ARGB_8888
+            }
+            contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
+        } catch (exception: Exception) {
+            controller.showError(exception)
+            return
+        }
+        if (bitmap == null) {
+            controller.postStatus(getString(R.string.photo_color_unreadable))
+            return
+        }
+        try {
+            applyDominantFromBitmap(bitmap)
+        } finally {
+            bitmap.recycle()
+        }
+    }
+
+    private fun applyDominantFromBitmap(bitmap: Bitmap) {
+        val width = bitmap.width
+        val height = bitmap.height
+        if (width <= 0 || height <= 0) {
+            controller.postStatus(getString(R.string.photo_color_unreadable))
+            return
+        }
+        val pixels = IntArray(width * height)
+        bitmap.getPixels(pixels, 0, width, 0, 0, width, height)
+        val extracted = DominantColor.extractArgb(width, height, pixels)
+        val rgb = (extracted.red shl 16) or (extracted.green shl 8) or extracted.blue
+        switchToColourMode()
+        previewColour(rgb)
+        showColour(rgb)
+        controller.settings.colour = HexColour.format(rgb).lowercase(Locale.ROOT)
+        sendCurrentMode()
+    }
+
+    private fun applyCircadian() {
+        val now = ZonedDateTime.now()
+        val minuteOfDay = now.hour * 60.0 + now.minute + now.second / 60.0
+        val evaluated = CircadianCurve.evaluate(minuteOfDay)
+        val rgb = (evaluated.rgb.red shl 16) or (evaluated.rgb.green shl 8) or evaluated.rgb.blue
+        switchToColourMode()
+        previewColour(rgb)
+        showColour(rgb)
+        controller.settings.colour = HexColour.format(rgb).lowercase(Locale.ROOT)
+        controller.settings.brightness = evaluated.brightness
+        brightnessSeek.progress = evaluated.brightness
+        updateBrightnessLabel()
+        if (readyToSend()) {
+            controller.send(
+                target,
+                QuickCommand.Colour(evaluated.rgb.red, evaluated.rgb.green, evaluated.rgb.blue, evaluated.brightness),
+            )
+        }
+    }
+
+    private fun switchToColourMode() {
+        if (!whiteMode) return
+        whiteMode = false
+        ignoreModeChange = true
+        modeGroup.check(R.id.colourMode)
+        ignoreModeChange = false
+        updateModeVisibility()
     }
 
     private fun updateBrightnessLabel() {

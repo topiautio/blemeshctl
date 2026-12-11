@@ -50,17 +50,21 @@ class BlockStyleTests {
     @Test
     fun everyKindOfBlockHasItsLook() {
         val blocks = listOf(
-            Block.On, Block.Off, Block.Colour(0xFF0000), Block.White(), Block.Wait(1), Block.Rainbow(1),
+            Block.On, Block.Off, Block.Colour(0xFF0000), Block.White(), Block.Wait(1), Block.WaitUntil(7, 0),
+            Block.Rainbow(1), Block.Fade("ff0000 to 0000ff over 1s"), Block.SetVar("x", "1"),
+            Block.DynamicLine("color random", isLightCommand = true, isDelay = false),
             Block.Repeat(2), Block.Forever(), Block.Comment(""),
         )
         assertEquals(
             listOf(
-                BlockKind.LIGHT, BlockKind.LIGHT, BlockKind.LIGHT, BlockKind.LIGHT, BlockKind.TIME, BlockKind.EFFECT,
+                BlockKind.LIGHT, BlockKind.LIGHT, BlockKind.LIGHT, BlockKind.LIGHT, BlockKind.TIME, BlockKind.TIME,
+                BlockKind.EFFECT, BlockKind.EFFECT, BlockKind.NOTE, BlockKind.LIGHT,
                 BlockKind.REPEAT, BlockKind.REPEAT, BlockKind.NOTE,
             ),
             blocks.map(BlockStyle::kind),
         )
         assertEquals(blocks.size, blocks.map(BlockStyle::title).toSet().size)
         assertEquals(R.string.block_problem_endless, BlockStyle.problem(BlockProblem.Kind.ENDLESS_WITHOUT_WAIT))
+        assertEquals(R.string.block_problem_fade_state, BlockStyle.problem(BlockProblem.Kind.FADE_WITHOUT_STATE))
     }
 }

@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+import os
 import sys
 import time
 from collections.abc import Awaitable, Callable, Sequence
@@ -12,7 +13,13 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, NoReturn
 
-from . import completions, config, doctor, timers
+from . import ambient, audio, bridge, circadian, completions, config, doctor, imaging, mqtt, timers
+from .ambient import AmbientError
+from .audio import AudioError
+from .bridge import BridgeError, BridgeOptions, MeshBridge
+from .circadian import CircadianError
+from .imaging import ImageError
+from .mqtt import MqttError
 from .client import (
     BROADCAST_MESH_ADDRESS,
     DEFAULT_CONNECTION_SCAN_TIMEOUT,
@@ -290,10 +297,69 @@ def build_parser() -> argparse.ArgumentParser:
         _add_delay_option(command)
 
     color = subcommands.add_parser("color", help="set a solid RGB colour")
-    color.add_argument("rgb", help="six hexadecimal digits, for example 00ff00")
+    color.add_argument("rgb", nargs="?", help="six hexadecimal digits, for example 00ff00")
+    color.add_argument(
+        "--from-image",
+        type=Path,
+        metavar="PATH",
+        help="extract the dominant colour from a photo (PNG, BMP, PPM; JPEG/WebP with Pillow or ffmpeg)",
+    )
     color.add_argument("--brightness", type=int, default=100, help="brightness from 1 through 100")
     _add_connection_options(color)
     _add_delay_option(color)
+
+    circadian_parser = subcommands.add_parser(
+        "circadian",
+        help="set white colour temperature and brightness from time of day",
+        description=(
+            "Evaluate a smooth circadian curve from warm evening orange-white to cool daytime "
+            "and send it as an RGB colour (or white LEDs above --white-above). Uses RGB because "
+            "the tested light has no usable warm-white LED channel."
+        ),
+    )
+    circadian_parser.add_argument(
+        "--at",
+        dest="circadian_at",
+        type=timers.time_of_day_argument,
+        metavar="HH:MM",
+        help="evaluate at local time HH:MM instead of the current clock",
+    )
+    circadian_parser.add_argument(
+        "--sunrise",
+        type=timers.time_of_day_argument,
+        metavar="HH:MM",
+        help="override sunrise time (default: 06:30)",
+    )
+    circadian_parser.add_argument(
+        "--sunset",
+        type=timers.time_of_day_argument,
+        metavar="HH:MM",
+        help="override sunset time (default: 19:30)",
+    )
+    circadian_parser.add_argument("--lat", type=float, help="latitude in degrees (-90..90) for solar calculation")
+    circadian_parser.add_argument("--lon", type=float, help="longitude in degrees (-180..180) for solar calculation")
+    circadian_parser.add_argument("--min-kelvin", type=int, default=2200, help="minimum night colour temperature (default: 2200)")
+    circadian_parser.add_argument("--max-kelvin", type=int, default=6000, help="maximum daytime colour temperature (default: 6000)")
+    circadian_parser.add_argument("--min-brightness", type=int, default=25, help="minimum night brightness 1-100 (default: 25)")
+    circadian_parser.add_argument("--max-brightness", type=int, default=100, help="maximum daytime brightness 1-100 (default: 100)")
+    circadian_parser.add_argument(
+        "--white-above",
+        type=int,
+        default=None,
+        metavar="KELVIN",
+        help="switch to the white LEDs instead of RGB when temperature >= KELVIN",
+    )
+    circadian_parser.add_argument("--watch", action="store_true", help="keep updating the light at --interval until Ctrl-C")
+    circadian_parser.add_argument(
+        "--interval",
+        type=timers.duration_argument,
+        default=None,
+        metavar="DURATION",
+        help="update interval with --watch (default: 5m)",
+    )
+    circadian_parser.add_argument("--dry-run", action="store_true", help="compute the target without connecting to a light")
+    circadian_parser.add_argument("--json", action="store_true", help="print the evaluated circadian state as JSON")
+    _add_connection_options(circadian_parser)
 
     white = subcommands.add_parser("white", help="switch to the white LEDs instead of an RGB colour")
     white.add_argument("--brightness", type=int, default=100, help="brightness from 1 through 100")
@@ -343,6 +409,13 @@ def build_parser() -> argparse.ArgumentParser:
 
     script = subcommands.add_parser("script", help="run a light-control script file")
     script.add_argument("script", type=Path, help="path to a script file")
+    script.add_argument(
+        "--max-runtime",
+        type=_flash_duration,
+        default=None,
+        metavar="DURATION",
+        help="stop a running script cleanly after DURATION, such as 30s or 5m",
+    )
     _add_connection_options(script, wait_for_connection_default=True)
     _add_delay_option(script)
 
@@ -463,6 +536,224 @@ def build_parser() -> argparse.ArgumentParser:
         description="Print a shell completion script to standard output for bash, zsh, or fish.",
     )
     completions_parser.add_argument("shell", choices=completions.SUPPORTED_SHELLS, help="target shell")
+
+    serve_parser = subcommands.add_parser(
+        "serve",
+        help="run a local HTTP/MQTT bridge for Home Assistant, scripts, and NFC",
+        description=(
+            "Expose the retained-connection daemon over a local HTTP REST API and/or MQTT broker. "
+            "Binds to 127.0.0.1 by default; binding to any non-loopback address requires --token "
+            "or BLEMESHCTL_SERVE_TOKEN. Never exposes mesh credentials, and reports only confirmed "
+            "0xDB readback state."
+        ),
+    )
+    serve_parser.add_argument(
+        "--host",
+        default=bridge.DEFAULT_HTTP_HOST,
+        help=f"HTTP bind host (default: {bridge.DEFAULT_HTTP_HOST}; non-loopback requires --token)",
+    )
+    serve_parser.add_argument(
+        "--port",
+        type=int,
+        default=bridge.DEFAULT_HTTP_PORT,
+        help=f"HTTP bind port (default: {bridge.DEFAULT_HTTP_PORT})",
+    )
+    serve_parser.add_argument(
+        "--token",
+        default=None,
+        help="bearer token for HTTP requests (or set BLEMESHCTL_SERVE_TOKEN)",
+    )
+    serve_parser.add_argument("--no-http", action="store_true", help="disable the HTTP REST server (MQTT only)")
+    serve_parser.add_argument("--mqtt-broker", default=None, help="MQTT broker hostname or IP")
+    serve_parser.add_argument(
+        "--mqtt-port",
+        type=int,
+        default=bridge.DEFAULT_MQTT_PORT,
+        help=f"MQTT broker port (default: {bridge.DEFAULT_MQTT_PORT})",
+    )
+    serve_parser.add_argument("--mqtt-username", default=None, help="MQTT broker username")
+    serve_parser.add_argument(
+        "--mqtt-password",
+        default=None,
+        help="MQTT broker password (or set BLEMESHCTL_MQTT_PASSWORD)",
+    )
+    serve_parser.add_argument("--mqtt-tls", action="store_true", help="connect to the MQTT broker using TLS")
+    serve_parser.add_argument(
+        "--mqtt-prefix",
+        default=bridge.DEFAULT_MQTT_PREFIX,
+        help=f"MQTT topic prefix (default: {bridge.DEFAULT_MQTT_PREFIX})",
+    )
+    serve_parser.add_argument(
+        "--ha-discovery",
+        action="store_true",
+        help="publish Home Assistant MQTT light discovery configs on connect",
+    )
+    serve_parser.add_argument(
+        "--ha-discovery-prefix",
+        default=bridge.DEFAULT_HA_DISCOVERY_PREFIX,
+        help=f"Home Assistant MQTT discovery prefix (default: {bridge.DEFAULT_HA_DISCOVERY_PREFIX})",
+    )
+    serve_parser.add_argument("--mesh-name", default=DEFAULT_MESH_NAME, help=f"mesh name (default: {DEFAULT_MESH_NAME})")
+    serve_parser.add_argument("--password", default=DEFAULT_PASSWORD, help="mesh password")
+    serve_parser.add_argument(
+        "--scan-timeout",
+        type=float,
+        default=DEFAULT_CONNECTION_SCAN_TIMEOUT,
+        help="maximum advertising scan time in seconds",
+    )
+    serve_parser.add_argument("--connect-timeout", type=float, default=20.0, help="GATT connection timeout in seconds")
+    serve_parser.add_argument(
+        "--keepalive-seconds",
+        type=float,
+        default=60.0,
+        help="keep the authenticated Bluetooth connection open after each command (default: 60)",
+    )
+
+    ambient_parser = subcommands.add_parser(
+        "ambient",
+        help="mirror desktop screen colours onto a light or group in real time",
+    )
+    ambient_parser.add_argument(
+        "--mode",
+        choices=ambient.VALID_MODES,
+        default="dominant",
+        help="screen colour extraction method: saturated dominant or average (default: dominant)",
+    )
+    ambient_parser.add_argument(
+        "--interval",
+        type=_flash_duration,
+        default=0.5,
+        metavar="DURATION",
+        help="screen sampling interval such as 250ms or 0.5s (minimum 100ms, default: 0.5s)",
+    )
+    ambient_parser.add_argument(
+        "--smoothing",
+        type=float,
+        default=0.6,
+        help="EMA colour smoothing factor 0.0–0.95 (default: 0.6)",
+    )
+    ambient_parser.add_argument(
+        "--min-change",
+        type=int,
+        default=8,
+        help="minimum RGB/brightness delta required before sending (default: 8)",
+    )
+    ambient_parser.add_argument(
+        "--brightness",
+        type=int,
+        default=100,
+        help="target brightness from 1 through 100, or upper bound for --auto-brightness (default: 100)",
+    )
+    ambient_parser.add_argument(
+        "--auto-brightness",
+        action="store_true",
+        help="scale light brightness from screen relative luminance between --min-brightness and --brightness",
+    )
+    ambient_parser.add_argument(
+        "--min-brightness",
+        type=int,
+        default=10,
+        help="minimum brightness floor when --auto-brightness is enabled (default: 10)",
+    )
+    ambient_parser.add_argument(
+        "--backend",
+        choices=ambient.VALID_BACKENDS,
+        default="auto",
+        help="screen capture backend (default: auto-detect Wayland/X11)",
+    )
+    ambient_parser.add_argument(
+        "--count",
+        type=int,
+        default=None,
+        help="stop after sampling N frames instead of running until Ctrl-C",
+    )
+    ambient_parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="sample and smooth screen colours without opening a Bluetooth connection",
+    )
+    ambient_parser.add_argument(
+        "--json",
+        action="store_true",
+        help="output final ambient sync summary as JSON",
+    )
+    _add_connection_options(ambient_parser)
+
+    audio_parser = subcommands.add_parser(
+        "audio",
+        help="drive lights from system audio or microphone loudness/spectrum",
+    )
+    audio_parser.add_argument(
+        "--source",
+        default="monitor",
+        help="audio input: 'monitor' (default playback), 'mic' (default input), or PulseAudio/PipeWire device name (default: monitor)",
+    )
+    audio_parser.add_argument(
+        "--backend",
+        choices=audio.VALID_AUDIO_BACKENDS,
+        default="auto",
+        help="desktop audio capture backend (default: auto-detect parec/pw-record)",
+    )
+    audio_parser.add_argument(
+        "--mode",
+        choices=audio.VALID_AUDIO_MODES,
+        default="bands",
+        help="light mapping mode: 3-band RGB ('bands'), hue drift ('drift'), or fixed-hue brightness pulse ('pulse')",
+    )
+    audio_parser.add_argument(
+        "--color",
+        default="ff8800",
+        help="base colour (hex RRGGBB or named colour) used in 'pulse' mode (default: ff8800)",
+    )
+    audio_parser.add_argument(
+        "--interval",
+        type=_flash_duration,
+        default=audio.DEFAULT_AUDIO_INTERVAL_SECONDS,
+        metavar="DURATION",
+        help="minimum interval between BLE colour commands (minimum 80ms, default: 200ms)",
+    )
+    audio_parser.add_argument(
+        "--smoothing",
+        type=float,
+        default=0.5,
+        help="EMA smoothing factor 0.0–0.95 (default: 0.5)",
+    )
+    audio_parser.add_argument(
+        "--min-change",
+        type=int,
+        default=6,
+        help="minimum RGB/brightness delta required before sending (default: 6)",
+    )
+    audio_parser.add_argument(
+        "--min-brightness",
+        type=int,
+        default=5,
+        help="brightness floor in percent 1–100 (default: 5)",
+    )
+    audio_parser.add_argument(
+        "--max-brightness",
+        type=int,
+        default=100,
+        help="brightness ceiling in percent 1–100 (default: 100)",
+    )
+    audio_parser.add_argument(
+        "--duration",
+        type=_flash_duration,
+        default=None,
+        metavar="DURATION",
+        help="stop automatically after DURATION (e.g. 30s) instead of waiting for Ctrl-C",
+    )
+    audio_parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="analyze audio frames without opening a Bluetooth connection",
+    )
+    audio_parser.add_argument(
+        "--json",
+        action="store_true",
+        help="output measured audio cadence and latency summary as JSON",
+    )
+    _add_connection_options(audio_parser)
     return parser
 
 
@@ -1038,7 +1329,13 @@ class _GroupRelay:
             print(line)
 
 
-async def _run_program(source: str, program: Sequence[ScriptStep], dispatch: CommandDispatcher) -> None:
+async def _run_program(
+    source: str,
+    program: Sequence[ScriptStep],
+    dispatch: CommandDispatcher,
+    *,
+    max_runtime_seconds: float | None = None,
+) -> None:
     async def send_command(command: LightCommand) -> None:
         await dispatch(
             command.opcode,
@@ -1052,7 +1349,33 @@ async def _run_program(source: str, program: Sequence[ScriptStep], dispatch: Com
             print(f"{source}:{delay.line}: waiting {delay.seconds:g}s")
         await asyncio.sleep(delay.seconds)
 
-    await execute_script(program, send_command=send_command, wait=wait)
+    await execute_script(
+        program,
+        send_command=send_command,
+        wait=wait,
+        max_runtime_seconds=max_runtime_seconds,
+    )
+
+
+def _resolve_color_rgb(arguments: argparse.Namespace) -> tuple[int, int, int]:
+    """Return the RGB tuple for ``color`` from either hex text or ``--from-image``."""
+
+    cached = getattr(arguments, "_resolved_rgb", None)
+    if cached is not None:
+        return cached
+    has_rgb = getattr(arguments, "rgb", None) is not None
+    has_image = getattr(arguments, "from_image", None) is not None
+    if has_rgb and has_image:
+        raise BleMeshError("choose either RGB or --from-image, not both")
+    if not has_rgb and not has_image:
+        raise BleMeshError("color requires RRGGBB or --from-image PATH")
+    if has_image:
+        rgb = imaging.extract_dominant_color(arguments.from_image)
+        print(f"Extracted colour #{rgb[0]:02x}{rgb[1]:02x}{rgb[2]:02x} from {arguments.from_image}")
+    else:
+        rgb = parse_rgb(arguments.rgb)
+    arguments._resolved_rgb = rgb
+    return rgb
 
 
 def _one_shot_command(arguments: argparse.Namespace) -> tuple[int, bytes, str]:
@@ -1066,7 +1389,7 @@ def _one_shot_command(arguments: argparse.Namespace) -> tuple[int, bytes, str]:
         parameters = white_parameters(arguments.brightness)
         return COMMAND_WHITE, parameters, f"white, brightness {arguments.brightness}"
     if arguments.command == "color":
-        red, green, blue = parse_rgb(arguments.rgb)
+        red, green, blue = _resolve_color_rgb(arguments)
         parameters = rgb_parameters(red, green, blue, arguments.brightness)
         return (
             COMMAND_RGB,
@@ -1112,7 +1435,8 @@ async def _run_group(
                 await relay.send(*command, True)
             else:
                 assert source is not None and program is not None
-                await _run_program(source, program, relay.send)
+                max_runtime = getattr(arguments, "max_runtime", None)
+                await _run_program(source, program, relay.send, max_runtime_seconds=max_runtime)
         except _GroupStopped:
             pass
     if relay.stopped and program is not None:
@@ -1215,7 +1539,8 @@ def _scheduled_program(arguments: argparse.Namespace) -> tuple[str, str, str]:
     if command in ("on", "off"):
         text, description, source = f"{command}\n", command, command
     elif command == "color":
-        text = config.scene_text(color=arguments.rgb, brightness=arguments.brightness)
+        red, green, blue = _resolve_color_rgb(arguments)
+        text = config.scene_text(color=f"{red:02x}{green:02x}{blue:02x}", brightness=arguments.brightness)
         description, source = text.strip(), "color"
     elif command == "white":
         text = config.scene_text(white=True, brightness=arguments.brightness)
@@ -1485,6 +1810,388 @@ async def _run_flash(arguments: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def _format_minutes(total_minutes: int) -> str:
+    clamped = min(24 * 60, max(0, total_minutes))
+    hours, minutes = divmod(clamped, 60)
+    return f"{hours:02d}:{minutes:02d}"
+
+
+def _evaluate_circadian_now(arguments: argparse.Namespace, now_ts: float) -> circadian.CircadianState:
+    from datetime import datetime
+
+    moment = datetime.fromtimestamp(now_ts).astimezone()
+    if arguments.circadian_at is not None:
+        minute_of_day = arguments.circadian_at[0] * 60.0 + arguments.circadian_at[1]
+    else:
+        minute_of_day = moment.hour * 60.0 + moment.minute + moment.second / 60.0
+
+    if arguments.lat is not None and arguments.lon is not None:
+        offset = moment.utcoffset()
+        offset_minutes = int(offset.total_seconds() // 60) if offset is not None else 0
+        sunrise_min, sunset_min = circadian.solar_times(
+            moment.year, moment.month, moment.day, arguments.lat, arguments.lon, offset_minutes
+        )
+    else:
+        sunrise_min = (
+            arguments.sunrise[0] * 60 + arguments.sunrise[1] if arguments.sunrise is not None else 390
+        )
+        sunset_min = (
+            arguments.sunset[0] * 60 + arguments.sunset[1] if arguments.sunset is not None else 1170
+        )
+
+    return circadian.evaluate_circadian(
+        minute_of_day,
+        sunrise_min=sunrise_min,
+        sunset_min=sunset_min,
+        min_kelvin=arguments.min_kelvin,
+        max_kelvin=arguments.max_kelvin,
+        min_brightness=arguments.min_brightness,
+        max_brightness=arguments.max_brightness,
+    )
+
+
+async def _run_circadian(arguments: argparse.Namespace) -> int:
+    if (arguments.lat is None) != (arguments.lon is None):
+        raise CircadianError("--lat and --lon must be given together")
+    if arguments.lat is not None and (arguments.sunrise is not None or arguments.sunset is not None):
+        raise CircadianError("--lat/--lon cannot be combined with --sunrise or --sunset")
+    if arguments.circadian_at is not None and arguments.watch:
+        raise CircadianError("--at cannot be combined with --watch")
+    if arguments.interval is not None and not arguments.watch:
+        raise CircadianError("--interval requires --watch")
+    if arguments.white_above is not None and arguments.white_above <= 0:
+        raise CircadianError("--white-above must be a positive Kelvin value")
+    interval = 300 if arguments.interval is None else arguments.interval
+
+    light_name = getattr(arguments, "light", None)
+    group_light: ResolvedLight | None = None
+    if not arguments.dry_run and light_name is not None:
+        registry = config.LightRegistry() if config.is_address(light_name) else config.load_lights()
+        light = config.resolve_light(registry, light_name)
+        if light.is_group:
+            group_light = light
+        else:
+            arguments.address = light.addresses[0]
+
+    async def apply_once() -> int:
+        evaluated = _evaluate_circadian_now(arguments, _now())
+        use_white = arguments.white_above is not None and evaluated.kelvin >= arguments.white_above
+        mode = "white" if use_white else "rgb"
+        hex_rgb = f"#{evaluated.rgb[0]:02x}{evaluated.rgb[1]:02x}{evaluated.rgb[2]:02x}"
+        payload = {
+            "kelvin": evaluated.kelvin,
+            "rgb": hex_rgb,
+            "brightness": evaluated.brightness,
+            "phase": evaluated.phase,
+            "sunrise": _format_minutes(evaluated.sunrise_minute),
+            "sunset": _format_minutes(evaluated.sunset_minute),
+            "mode": mode,
+        }
+        if arguments.json:
+            print(json.dumps(payload, indent=2), flush=True)
+        else:
+            print(
+                f"Circadian ({evaluated.phase}): {evaluated.kelvin}K ({hex_rgb}), "
+                f"brightness {evaluated.brightness}, mode {mode} "
+                f"(sunrise {payload['sunrise']}, sunset {payload['sunset']})",
+                flush=True,
+            )
+        if arguments.dry_run:
+            return EXIT_OK
+
+        if use_white:
+            opcode = COMMAND_WHITE
+            params = white_parameters(evaluated.brightness)
+            desc = f"circadian white {evaluated.kelvin}K, brightness {evaluated.brightness}"
+        else:
+            opcode = COMMAND_RGB
+            params = rgb_parameters(*evaluated.rgb, evaluated.brightness)
+            desc = f"circadian {evaluated.kelvin}K rgb {hex_rgb}, brightness {evaluated.brightness}"
+
+        if arguments.watch and interval > 120:
+            arguments.keepalive_seconds = 0.0
+
+        if group_light is not None:
+            saved_cmd = arguments.command
+            try:
+                if use_white:
+                    arguments.command = "white"
+                else:
+                    arguments.command = "color"
+                    arguments._resolved_rgb = evaluated.rgb
+                return await _run_group(arguments, group_light, None, None)
+            finally:
+                arguments.command = saved_cmd
+        socket_path = socket_path_for_address(arguments.address)
+        await _send_command(arguments, socket_path, opcode, params, desc, report=not arguments.json)
+        return EXIT_OK
+
+    if not arguments.watch:
+        return await apply_once()
+
+    while True:
+        code = await apply_once()
+        if code != EXIT_OK:
+            return code
+        await asyncio.sleep(interval)
+
+
+async def _run_serve(arguments: argparse.Namespace) -> int:
+    token = arguments.token or os.environ.get("BLEMESHCTL_SERVE_TOKEN") or None
+    mqtt_password = arguments.mqtt_password or os.environ.get("BLEMESHCTL_MQTT_PASSWORD") or None
+    options = BridgeOptions(
+        http_host=arguments.host,
+        http_port=arguments.port,
+        token=token,
+        enable_http=not arguments.no_http,
+        mesh_name=arguments.mesh_name,
+        password=arguments.password,
+        scan_timeout=arguments.scan_timeout,
+        connect_timeout=arguments.connect_timeout,
+        idle_timeout=arguments.keepalive_seconds,
+        mqtt_broker=arguments.mqtt_broker,
+        mqtt_port=arguments.mqtt_port,
+        mqtt_username=arguments.mqtt_username,
+        mqtt_password=mqtt_password,
+        mqtt_tls=arguments.mqtt_tls,
+        mqtt_prefix=arguments.mqtt_prefix,
+        ha_discovery=arguments.ha_discovery,
+        ha_discovery_prefix=arguments.ha_discovery_prefix,
+    )
+    server = MeshBridge(options)
+    if options.enable_http:
+        auth_note = "bearer token required" if options.token else "localhost only, no token"
+        print(f"HTTP bridge listening on http://{options.http_host}:{options.http_port} ({auth_note})", flush=True)
+    if options.mqtt_broker:
+        print(f"MQTT bridge connecting to {options.mqtt_broker}:{options.mqtt_port} (prefix {options.mqtt_prefix})", flush=True)
+    await server.serve_forever()
+    return EXIT_OK
+
+
+async def _open_color_stream_sender(
+    arguments: argparse.Namespace,
+) -> tuple[Callable[[int, int, int, int], Awaitable[None]], Callable[[], Awaitable[None]]]:
+    """Build a persistent single-light or group RGB colour sender for live streaming."""
+
+    orig_keepalive = float(getattr(arguments, "keepalive_seconds", 60.0) or 0.0)
+    stream_args = argparse.Namespace(**vars(arguments))
+    stream_args.keepalive_seconds = max(orig_keepalive, 10.0)
+
+    light_name = getattr(arguments, "light", None)
+    if light_name is not None:
+        registry = config.LightRegistry() if config.is_address(light_name) else config.load_lights()
+        light = config.resolve_light(registry, light_name)
+        if light.is_group:
+            wait = stream_args.wait_for_connection if stream_args.wait_for_connection_explicit else False
+            plan = await _plan_group(stream_args, light)
+            if not plan.addressable:
+                raise BleMeshError(f"group {light.name} has no addressable lights")
+            relay = _GroupRelay(stream_args, light, plan, wait=wait)
+
+            async def send_group(red: int, green: int, blue: int, brightness: int) -> None:
+                params = rgb_parameters(red, green, blue, brightness)
+                await relay.send(COMMAND_RGB, params, f"rgb #{red:02x}{green:02x}{blue:02x}", False)
+
+            async def close_group() -> None:
+                if orig_keepalive == 0.0 and relay.gateway is not None:
+                    try:
+                        await request_daemon(
+                            {"type": "stop"},
+                            start_if_needed=False,
+                            socket_path=socket_path_for_address(relay.gateway),
+                        )
+                    except (DaemonError, OSError):
+                        pass
+
+            return send_group, close_group
+        stream_args.address = light.addresses[0]
+
+    socket_path = socket_path_for_address(stream_args.address)
+    sent_any = False
+
+    async def send_single(red: int, green: int, blue: int, brightness: int) -> None:
+        nonlocal sent_any
+        params = rgb_parameters(red, green, blue, brightness)
+        await _send_command(
+            stream_args,
+            socket_path,
+            COMMAND_RGB,
+            params,
+            f"rgb #{red:02x}{green:02x}{blue:02x}",
+            report=False,
+        )
+        sent_any = True
+
+    async def close_single() -> None:
+        if orig_keepalive == 0.0 and sent_any:
+            try:
+                await request_daemon({"type": "stop"}, start_if_needed=False, socket_path=socket_path)
+            except (DaemonError, OSError):
+                pass
+
+    return send_single, close_single
+
+
+async def _run_ambient(arguments: argparse.Namespace) -> int:
+    backend = ambient.detect_capture_backend(arguments.backend)
+    send_fn: Callable[[int, int, int, int], Awaitable[None]] | None = None
+    close_fn: Callable[[], Awaitable[None]] | None = None
+    if not arguments.dry_run:
+        send_fn, close_fn = await _open_color_stream_sender(arguments)
+
+    if not arguments.json:
+        action = "dry-run" if arguments.dry_run else "streaming"
+        print(
+            f"Ambient {action} ({backend}, mode={arguments.mode}, interval={arguments.interval:g}s)",
+            flush=True,
+        )
+
+    def on_sample(sample: ambient.AmbientSample) -> None:
+        if arguments.json or sample.skipped_deadband:
+            return
+        hex_rgb = f"#{sample.rgb[0]:02x}{sample.rgb[1]:02x}{sample.rgb[2]:02x}"
+        suffix = f" ({sample.send_ms:.1f} ms)" if sample.send_ms is not None else " (dry-run)"
+        print(f"#{sample.frame}: {hex_rgb} brightness {sample.brightness}{suffix}", flush=True)
+
+    try:
+        stats = await ambient.run_ambient(
+            backend=backend,
+            mode=arguments.mode,
+            interval=arguments.interval,
+            smoothing=arguments.smoothing,
+            min_change=arguments.min_change,
+            brightness=arguments.brightness,
+            auto_brightness=arguments.auto_brightness,
+            min_brightness=arguments.min_brightness,
+            count=arguments.count,
+            dry_run=arguments.dry_run,
+            send_color=send_fn,
+            on_sample=on_sample,
+        )
+    finally:
+        if close_fn is not None:
+            await close_fn()
+
+    last_hex = (
+        f"#{stats.last_rgb[0]:02x}{stats.last_rgb[1]:02x}{stats.last_rgb[2]:02x}"
+        if stats.last_rgb is not None
+        else None
+    )
+    if arguments.json:
+        payload = {
+            "backend": stats.backend,
+            "mode": stats.mode,
+            "dry_run": bool(arguments.dry_run),
+            "frames_sampled": stats.frames_sampled,
+            "commands_sent": stats.commands_sent,
+            "skipped_deadband": stats.skipped_deadband,
+            "duration_seconds": round(stats.duration_seconds, 3),
+            "effective_hz": round(stats.effective_hz, 2),
+            "avg_send_ms": round(stats.avg_send_ms, 2) if stats.avg_send_ms is not None else None,
+            "last_rgb": last_hex,
+            "last_brightness": stats.last_brightness,
+        }
+        print(json.dumps(payload, indent=2), flush=True)
+    else:
+        print(
+            f"Ambient stopped: sampled {stats.frames_sampled} frames, "
+            f"sent {stats.commands_sent} ({stats.effective_hz:.2f} Hz), "
+            f"skipped {stats.skipped_deadband} inside deadband.",
+            flush=True,
+        )
+    return EXIT_OK
+
+
+def _parse_audio_base_color(value: str) -> tuple[int, int, int]:
+    lowered = value.strip().lower()
+    if lowered in NAMED_COLORS:
+        return NAMED_COLORS[lowered]
+    return parse_rgb(value)
+
+
+async def _run_audio(arguments: argparse.Namespace) -> int:
+    backend = audio.detect_audio_backend(arguments.backend)
+    base_color = _parse_audio_base_color(arguments.color)
+    send_fn: Callable[[int, int, int, int], Awaitable[None]] | None = None
+    close_fn: Callable[[], Awaitable[None]] | None = None
+    if not arguments.dry_run:
+        send_fn, close_fn = await _open_color_stream_sender(arguments)
+
+    if not arguments.json:
+        action = "dry-run" if arguments.dry_run else "streaming"
+        print(
+            f"Audio {action} ({backend}, source={arguments.source}, mode={arguments.mode}, "
+            f"min-interval={arguments.interval:g}s)",
+            flush=True,
+        )
+
+    def on_command(frame: audio.AudioFrame, cmd: audio.AudioCommand, send_ms: float | None) -> None:
+        if arguments.json:
+            return
+        hex_rgb = f"#{cmd.red:02x}{cmd.green:02x}{cmd.blue:02x}"
+        suffix = f" ({send_ms:.1f} ms)" if send_ms is not None else " (dry-run)"
+        print(f"rms={frame.rms:.3f} -> {hex_rgb} brightness {cmd.brightness}{suffix}", flush=True)
+
+    try:
+        stats = await audio.run_audio(
+            backend=backend,
+            source=arguments.source,
+            mode=arguments.mode,
+            base_color=base_color,
+            interval=arguments.interval,
+            smoothing=arguments.smoothing,
+            min_change=arguments.min_change,
+            min_brightness=arguments.min_brightness,
+            max_brightness=arguments.max_brightness,
+            duration=arguments.duration,
+            dry_run=arguments.dry_run,
+            send_color=send_fn,
+            on_command=on_command,
+        )
+    finally:
+        if close_fn is not None:
+            await close_fn()
+
+    last_hex = (
+        f"#{stats.last_command.red:02x}{stats.last_command.green:02x}{stats.last_command.blue:02x}"
+        if stats.last_command is not None
+        else None
+    )
+    if arguments.json:
+        payload = {
+            "backend": stats.backend,
+            "source": stats.source,
+            "mode": stats.mode,
+            "dry_run": bool(arguments.dry_run),
+            "frames_analyzed": stats.frames_analyzed,
+            "commands_sent": stats.commands_sent,
+            "skipped_rate_limit": stats.skipped_rate_limit,
+            "skipped_deadband": stats.skipped_deadband,
+            "duration_seconds": round(stats.duration_seconds, 3),
+            "effective_hz": round(stats.effective_hz, 2),
+            "min_send_ms": round(stats.min_send_ms, 2) if stats.min_send_ms is not None else None,
+            "avg_send_ms": round(stats.avg_send_ms, 2) if stats.avg_send_ms is not None else None,
+            "max_send_ms": round(stats.max_send_ms, 2) if stats.max_send_ms is not None else None,
+            "last_rgb": last_hex,
+            "last_brightness": stats.last_command.brightness if stats.last_command is not None else None,
+        }
+        print(json.dumps(payload, indent=2), flush=True)
+    else:
+        latency_part = ""
+        if stats.avg_send_ms is not None and stats.min_send_ms is not None and stats.max_send_ms is not None:
+            latency_part = (
+                f", latency avg {stats.avg_send_ms:.1f} ms "
+                f"(min {stats.min_send_ms:.1f}, max {stats.max_send_ms:.1f})"
+            )
+        print(
+            f"Audio stopped: analyzed {stats.frames_analyzed} frames, sent {stats.commands_sent} "
+            f"({stats.effective_hz:.2f} Hz{latency_part}; "
+            f"skipped {stats.skipped_rate_limit} rate-limit, {stats.skipped_deadband} deadband).",
+            flush=True,
+        )
+    return EXIT_OK
+
+
 async def run(arguments: argparse.Namespace) -> int:
     if arguments.command == "scan":
         if arguments.timeout <= 0:
@@ -1506,6 +2213,14 @@ async def run(arguments: argparse.Namespace) -> int:
         return EXIT_OK
     if arguments.command == "flash":
         return await _run_flash(arguments)
+    if arguments.command == "circadian":
+        return await _run_circadian(arguments)
+    if arguments.command == "serve":
+        return await _run_serve(arguments)
+    if arguments.command == "ambient":
+        return await _run_ambient(arguments)
+    if arguments.command == "audio":
+        return await _run_audio(arguments)
     if arguments.command == "state":
         return await _run_state(arguments)
     if arguments.command == "doctor":
@@ -1582,7 +2297,13 @@ async def run(arguments: argparse.Namespace) -> int:
 
     if program is not None:
         assert source is not None
-        await _run_program(source, program, _single_light_dispatcher(arguments, socket_path))
+        max_runtime = getattr(arguments, "max_runtime", None)
+        await _run_program(
+            source,
+            program,
+            _single_light_dispatcher(arguments, socket_path),
+            max_runtime_seconds=max_runtime,
+        )
         return EXIT_OK
 
     opcode, parameters, description = _one_shot_command(arguments)
@@ -1595,7 +2316,20 @@ def main() -> None:
     arguments = parser.parse_args()
     try:
         raise SystemExit(asyncio.run(run(arguments)))
-    except (BleMeshError, ConfigError, DaemonError, ScriptError, TelinkProtocolError, timers.TimerError) as exc:
+    except (
+        AmbientError,
+        AudioError,
+        BleMeshError,
+        BridgeError,
+        CircadianError,
+        ConfigError,
+        DaemonError,
+        ImageError,
+        MqttError,
+        ScriptError,
+        TelinkProtocolError,
+        timers.TimerError,
+    ) as exc:
         parser.exit(EXIT_ERROR, f"blemeshctl: error: {exc}\n")
     except KeyboardInterrupt:
         parser.exit(EXIT_INTERRUPTED, "blemeshctl: interrupted\n")

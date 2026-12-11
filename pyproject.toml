@@ -24,6 +24,12 @@ classifiers = [
 blemeshctl = "blemeshctl.standalone:main"
 
 [project.optional-dependencies]
+images = [
+    "pillow>=10",
+]
+ambient = [
+    "mss>=9",
+]
 standalone = [
     "pyinstaller==6.21.0",
 ]

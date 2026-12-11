@@ -1,0 +1,13 @@
+# Breathing light: smooth brightness pulse cycling through warm hues.
+# Stop the loop with Ctrl-C (or Pysäytä in the Android app).
+
+set low = 10
+set high = $low + 90
+
+on
+color 00aaff $low
+
+loop:
+  fade brightness $high over 2s
+  fade brightness $low over 2s
+  color random $low

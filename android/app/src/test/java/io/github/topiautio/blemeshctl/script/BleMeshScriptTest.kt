@@ -2,6 +2,8 @@ package io.github.topiautio.blemeshctl.script
 
 import io.github.topiautio.blemeshctl.protocol.TelinkProtocol
 import java.io.File
+import java.time.LocalDateTime
+import java.time.ZoneId
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -220,5 +222,182 @@ class ScriptExecutorTests {
 
         assertEquals("connection dropped", error?.message)
         assertEquals(listOf(TelinkProtocol.rgbParameters(255, 0, 0, 100).toList()), sent)
+    }
+}
+
+class ExtendedScriptTests {
+    @Test
+    fun allShippedAndAssetExamplesParseAndRunWithMaxRuntime() = runTest {
+        val dirs = listOf(File(appAssets.path), File(cliExamples.path))
+        val files = dirs.flatMap { it.listFiles { f -> f.extension == "blemesh" }.orEmpty().toList() }
+        assertTrue(files.size >= 14)
+        for (file in files) {
+            val program = BleMeshScript.parse(file.readText(), file.name)
+            var now = 0L
+            val sent = mutableListOf<LightCommand>()
+            val rng = ScriptRandom(42L)
+            BleMeshScript.execute(
+                program,
+                sendCommand = { sent += it },
+                wait = { now += it.milliseconds },
+                randomInt = rng::nextInt,
+                monotonicMillis = { now },
+                maxRuntimeMillis = 2000L,
+            )
+            assertTrue("${file.name} should send at least one command", sent.isNotEmpty())
+        }
+    }
+
+    @Test
+    fun variablesAndArithmeticMatchPythonVectors() = runTest {
+        val text = """
+            set b = 20
+            set b = ${'$'}b + 30
+            set b = ${'$'}b * 2
+            set b = ${'$'}b - 40
+            set b = ${'$'}b / 3
+            set rem = ${'$'}b % 7
+            set n = 2
+            set c = #123456
+            set d = 250ms
+            repeat ${'$'}n:
+              color ${'$'}c ${'$'}b
+              wait ${'$'}d
+            white ${'$'}rem
+        """.trimIndent()
+        val program = BleMeshScript.parse(text, "vars.blemesh")
+        val sent = mutableListOf<String>()
+        val waited = mutableListOf<Long>()
+
+        BleMeshScript.execute(
+            program,
+            sendCommand = { sent += it.parameters.joinToString("") { b -> "%02x".format(b) } },
+            wait = { waited += it.milliseconds },
+        )
+
+        val expectedRgb = TelinkProtocol.rgbParameters(0x12, 0x34, 0x56, 20).joinToString("") { "%02x".format(it) }
+        assertEquals(listOf(expectedRgb, expectedRgb, "0600000000ff0000"), sent)
+        assertEquals(listOf(250L, 250L), waited)
+    }
+
+    @Test
+    fun seededRandomMatchesCrossPlatformVectors() = runTest {
+        val text = """
+            set c = random ff0000..ff8040
+            set b = random 20..80
+            set w = random 100ms..500ms
+            color ${'$'}c ${'$'}b
+            wait ${'$'}w
+            color random 50
+            white random 10..20
+        """.trimIndent()
+        val program = BleMeshScript.parse(text, "random.blemesh")
+        val sent = mutableListOf<String>()
+        val waited = mutableListOf<Long>()
+
+        val rng = ScriptRandom(12345L)
+        BleMeshScript.execute(
+            program,
+            sendCommand = { sent += it.parameters.joinToString("") { b -> "%02x".format(b) } },
+            wait = { waited += it.milliseconds },
+            randomInt = rng::nextInt,
+        )
+
+        val verify = ScriptRandom(12345L)
+        val g = verify.nextInt(0x80 + 1)
+        val bl = verify.nextInt(0x40 + 1)
+        val bright = 20 + verify.nextInt(61)
+        val waitMs = 100L + verify.nextInt(401)
+        val rc = BleMeshScript.rainbowColors[verify.nextInt(BleMeshScript.rainbowColors.size)]
+        val wb = 10 + verify.nextInt(11)
+
+        fun hex(bytes: ByteArray) = bytes.joinToString("") { "%02x".format(it) }
+        assertEquals(
+            listOf(
+                hex(TelinkProtocol.rgbParameters(255, g, bl, bright)),
+                hex(TelinkProtocol.rgbParameters(rc.first, rc.second, rc.third, 50)),
+                "%02x00000000ff0000".format(wb),
+            ),
+            sent,
+        )
+        assertEquals(listOf(waitMs), waited)
+    }
+
+    @Test
+    fun fadeFormsProduceExpectedStepsAndWaits() = runTest {
+        fun hex(bytes: ByteArray) = bytes.joinToString("") { "%02x".format(it) }
+        val prog1 = BleMeshScript.parse("fade ff0000 10 to 00ff00 90 over 1s", "fade1.blemesh")
+        val sent1 = mutableListOf<String>()
+        val waits1 = mutableListOf<Long>()
+        BleMeshScript.execute(prog1, sendCommand = { sent1 += hex(it.parameters) }, wait = { waits1 += it.milliseconds })
+        assertEquals(
+            listOf(
+                hex(TelinkProtocol.rgbParameters(255, 0, 0, 10)),
+                hex(TelinkProtocol.rgbParameters(204, 51, 0, 26)),
+                hex(TelinkProtocol.rgbParameters(153, 102, 0, 42)),
+                hex(TelinkProtocol.rgbParameters(102, 153, 0, 58)),
+                hex(TelinkProtocol.rgbParameters(51, 204, 0, 74)),
+                hex(TelinkProtocol.rgbParameters(0, 255, 0, 90)),
+            ),
+            sent1,
+        )
+        assertEquals(listOf(200L, 200L, 200L, 200L, 200L), waits1)
+
+        val prog2 = BleMeshScript.parse("color 00aaff 20\nfade brightness 80 over 600ms\nfade white 60 to off over 600ms")
+        val sent2 = mutableListOf<Pair<Int, String>>()
+        val waits2 = mutableListOf<Long>()
+        BleMeshScript.execute(
+            prog2,
+            sendCommand = { sent2 += it.opcode to hex(it.parameters) },
+            wait = { waits2 += it.milliseconds },
+        )
+        assertEquals(
+            listOf(
+                TelinkProtocol.COMMAND_RGB to hex(TelinkProtocol.rgbParameters(0, 0xAA, 0xFF, 20)),
+                TelinkProtocol.COMMAND_RGB to hex(TelinkProtocol.rgbParameters(0, 0xAA, 0xFF, 40)),
+                TelinkProtocol.COMMAND_RGB to hex(TelinkProtocol.rgbParameters(0, 0xAA, 0xFF, 60)),
+                TelinkProtocol.COMMAND_RGB to hex(TelinkProtocol.rgbParameters(0, 0xAA, 0xFF, 80)),
+                TelinkProtocol.COMMAND_WHITE to "3c00000000ff0000",
+                TelinkProtocol.COMMAND_WHITE to "1f00000000ff0000",
+                TelinkProtocol.COMMAND_WHITE to "0100000000ff0000",
+                TelinkProtocol.COMMAND_ON_OFF to "000000",
+            ),
+            sent2,
+        )
+        assertEquals(listOf(200L, 200L, 200L, 200L, 200L, 200L), waits2)
+    }
+
+    @Test
+    fun waitUntilChunksSleepsAgainstClock() = runTest {
+        val zone = ZoneId.of("Europe/Helsinki")
+        var now = LocalDateTime.of(2026, 6, 15, 6, 58, 55).atZone(zone).toInstant().toEpochMilli()
+        val waits = mutableListOf<Pair<Long, Boolean>>()
+        val sent = mutableListOf<String>()
+        val program = BleMeshScript.parse("on\nwait until 07:00\noff", "until.blemesh")
+        BleMeshScript.execute(
+            program,
+            sendCommand = { sent += it.description },
+            wait = {
+                waits += it.milliseconds to it.report
+                now += it.milliseconds
+            },
+            clock = { now },
+            zone = zone,
+        )
+        assertEquals(listOf("on", "off"), sent)
+        assertEquals(listOf(30_000L to true, 30_000L to false, 5_000L to false), waits)
+    }
+
+    @Test
+    fun enforcesSafetyLimitsAndValidatesSyntax() {
+        val deep = (0..BleMeshScript.MAX_NESTING_DEPTH).joinToString("") { "  ".repeat(it) + "repeat 1:\n" } +
+            "  ".repeat(BleMeshScript.MAX_NESTING_DEPTH + 1) + "on\n"
+        assertTrue(assertThrows(ScriptException::class.java) { BleMeshScript.parse(deep) }.message!!.contains("levels deep"))
+
+        val manyVars = (0..BleMeshScript.MAX_VARIABLES).joinToString("") { "set v$it = $it\n" } + "on\n"
+        assertTrue(assertThrows(ScriptException::class.java) { BleMeshScript.parse(manyVars) }.message!!.contains("variables"))
+
+        val bigRepeat = "repeat ${BleMeshScript.MAX_REPEAT_COUNT + 1}:\n  on"
+        assertTrue(assertThrows(ScriptException::class.java) { BleMeshScript.parse(bigRepeat) }.message!!.contains("at most"))
     }
 }

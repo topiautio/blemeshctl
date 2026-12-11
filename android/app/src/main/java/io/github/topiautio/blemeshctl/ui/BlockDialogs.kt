@@ -2,11 +2,13 @@ package io.github.topiautio.blemeshctl.ui
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.app.TimePickerDialog
 import android.content.res.ColorStateList
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.text.InputFilter
 import android.text.InputType
+import android.text.format.DateFormat
 import android.text.method.DigitsKeyListener
 import android.util.TypedValue
 import android.view.Gravity
@@ -25,7 +27,15 @@ import android.widget.TextView
 import io.github.topiautio.blemeshctl.R
 import io.github.topiautio.blemeshctl.script.BleMeshScript
 import io.github.topiautio.blemeshctl.script.Block
+import io.github.topiautio.blemeshctl.script.DynamicColorStep
+import io.github.topiautio.blemeshctl.script.DynamicRainbowStep
+import io.github.topiautio.blemeshctl.script.DynamicWaitStep
+import io.github.topiautio.blemeshctl.script.DynamicWhiteStep
+import io.github.topiautio.blemeshctl.script.LightCommand
+import io.github.topiautio.blemeshctl.script.RainbowStep
 import io.github.topiautio.blemeshctl.script.ScriptBlocks
+import io.github.topiautio.blemeshctl.script.ScriptLine
+import io.github.topiautio.blemeshctl.script.WaitStep
 import kotlin.math.roundToInt
 
 /** The block editor's dialogs: the palette of new blocks and one editor per kind of value. Nothing here sends anything. */
@@ -41,13 +51,23 @@ class BlockDialogs(private val activity: Activity) {
                 Choice(Block.Colour(colour), R.string.block_colour_help),
                 Choice(Block.White(), R.string.block_white_help),
             ),
-            R.string.block_group_time to listOf(Choice(Block.Wait(DEFAULT_WAIT), R.string.block_wait_help)),
+            R.string.block_group_time to listOf(
+                Choice(Block.Wait(DEFAULT_WAIT), R.string.block_wait_help),
+                Choice(Block.WaitUntil(7, 0), R.string.block_wait_until_help),
+            ),
             R.string.block_group_repeat to listOf(
                 Choice(Block.Repeat(DEFAULT_COUNT), R.string.block_repeat_help),
                 Choice(Block.Forever(), R.string.block_forever_help),
             ),
-            R.string.block_group_effect to listOf(Choice(Block.Rainbow(DEFAULT_RAINBOW), R.string.block_rainbow_help)),
-            R.string.block_group_other to listOf(Choice(Block.Comment(""), R.string.block_comment_help)),
+            R.string.block_group_effect to listOf(
+                Choice(Block.Rainbow(DEFAULT_RAINBOW), R.string.block_rainbow_help),
+                Choice(Block.Fade("ff0000 100 to 0000ff 100 over 5s"), R.string.block_fade_help),
+                Choice(Block.DynamicLine("color random", isLightCommand = true, isDelay = false), R.string.block_dynamic_line_help),
+            ),
+            R.string.block_group_other to listOf(
+                Choice(Block.SetVar("x", "1"), R.string.block_set_var_help),
+                Choice(Block.Comment(""), R.string.block_comment_help),
+            ),
         )
         val column = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
         val dialog = AlertDialog.Builder(activity)
@@ -238,6 +258,126 @@ class BlockDialogs(private val activity: Activity) {
             .setPositiveButton(R.string.save) { _, _ -> onChosen(ScriptBlocks.commentText(input.text.toString())) }
             .setNegativeButton(R.string.cancel, null)
             .show()
+    }
+
+    fun editTimeOfDay(hour: Int, minute: Int, onChosen: (Int, Int) -> Unit) {
+        TimePickerDialog(
+            activity,
+            { _, pickedHour, pickedMinute -> onChosen(pickedHour, pickedMinute) },
+            hour,
+            minute,
+            DateFormat.is24HourFormat(activity),
+        ).show()
+    }
+
+    fun editFade(currentSpec: String, onChosen: (Block.Fade) -> Unit) {
+        val input = EditText(activity).apply {
+            setText(currentSpec)
+            setHint(R.string.block_fade_hint)
+            isSingleLine = true
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            minHeight = dp(48)
+            importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
+        }
+        val dialog = AlertDialog.Builder(activity)
+            .setTitle(R.string.block_fade_title)
+            .setView(column(input))
+            .setPositiveButton(R.string.save, null)
+            .setNegativeButton(R.string.cancel, null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val parsed = runCatching { Block.Fade(input.text.toString().trim()) }.getOrNull()
+                if (parsed == null) {
+                    input.error = activity.getString(R.string.block_fade_error)
+                    input.requestFocus()
+                    return@setOnClickListener
+                }
+                onChosen(parsed)
+                dialog.dismiss()
+            }
+        }
+        dialog.show()
+    }
+
+    fun editSetVar(currentName: String, currentExpr: String, onChosen: (Block.SetVar) -> Unit) {
+        val nameInput = EditText(activity).apply {
+            setText(currentName)
+            setHint(R.string.block_var_name_hint)
+            isSingleLine = true
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            minHeight = dp(48)
+            importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
+        }
+        val exprInput = EditText(activity).apply {
+            setText(currentExpr)
+            setHint(R.string.block_var_expr_hint)
+            isSingleLine = true
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            minHeight = dp(48)
+            importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
+        }
+        val dialog = AlertDialog.Builder(activity)
+            .setTitle(R.string.block_set_var_title)
+            .setView(column(nameInput, exprInput))
+            .setPositiveButton(R.string.save, null)
+            .setNegativeButton(R.string.cancel, null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val parsed = runCatching {
+                    Block.SetVar(nameInput.text.toString().trim(), exprInput.text.toString().trim())
+                }.getOrNull()
+                if (parsed == null) {
+                    exprInput.error = activity.getString(R.string.block_set_var_error)
+                    exprInput.requestFocus()
+                    return@setOnClickListener
+                }
+                onChosen(parsed)
+                dialog.dismiss()
+            }
+        }
+        dialog.show()
+    }
+
+    fun editDynamicLine(currentLine: String, onChosen: (Block) -> Unit) {
+        val input = EditText(activity).apply {
+            setText(currentLine)
+            setHint(R.string.block_dynamic_line_hint)
+            isSingleLine = true
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            minHeight = dp(48)
+            importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
+        }
+        val dialog = AlertDialog.Builder(activity)
+            .setTitle(R.string.block_dynamic_line_title)
+            .setView(column(input))
+            .setPositiveButton(R.string.save, null)
+            .setNegativeButton(R.string.cancel, null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val cleaned = input.text.toString().trim()
+                val block = runCatching {
+                    val parsed = BleMeshScript.parseLine(cleaned, "<block>", 1)
+                    if (parsed !is ScriptLine.Instruction) null else when (parsed.step) {
+                        is DynamicColorStep, is DynamicWhiteStep -> Block.DynamicLine(cleaned, true, false)
+                        is DynamicWaitStep -> Block.DynamicLine(cleaned, false, true)
+                        is DynamicRainbowStep -> Block.DynamicLine(cleaned, true, true)
+                        is LightCommand, is WaitStep, is RainbowStep -> ScriptBlocks.fromText(cleaned).singleOrNull()
+                        else -> null
+                    }
+                }.getOrNull()
+                if (block == null) {
+                    input.error = activity.getString(R.string.block_dynamic_line_error)
+                    input.requestFocus()
+                    return@setOnClickListener
+                }
+                onChosen(block)
+                dialog.dismiss()
+            }
+        }
+        dialog.show()
     }
 
     private fun choiceRow(choice: Choice, onClick: () -> Unit): View {

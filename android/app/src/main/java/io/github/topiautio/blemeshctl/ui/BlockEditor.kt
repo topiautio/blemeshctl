@@ -304,6 +304,12 @@ class BlockEditor(
                     dialogs.editDuration(R.string.block_wait_title, block.millis, ScriptDurationLabels.WAIT) { replace(path, Block.Wait(it)) }
                 }
             }
+            is Block.WaitUntil -> {
+                words(title, title = true)
+                value(String.format(java.util.Locale.ROOT, "%02d:%02d", block.hour, block.minute)) {
+                    dialogs.editTimeOfDay(block.hour, block.minute) { h, m -> replace(path, Block.WaitUntil(h, m)) }
+                }
+            }
             is Block.Rainbow -> {
                 words(title, title = true)
                 value(ScriptDurationLabels.format(block.millis)) {
@@ -313,10 +319,31 @@ class BlockEditor(
                 }
                 words(activity.getString(R.string.block_per_colour))
             }
+            is Block.Fade -> {
+                words(title, title = true)
+                value(block.spec) {
+                    dialogs.editFade(block.spec) { replace(path, it) }
+                }
+            }
+            is Block.SetVar -> {
+                words(title, title = true)
+                value("${block.name} = ${block.expr}") {
+                    dialogs.editSetVar(block.name, block.expr) { replace(path, it) }
+                }
+            }
+            is Block.DynamicLine -> {
+                value(block.line) {
+                    dialogs.editDynamicLine(block.line) { replace(path, it) }
+                }
+            }
             is Block.Repeat -> {
                 words(title, title = true)
-                value(block.count.toString()) { dialogs.editCount(block.count) { replace(path, block.copy(count = it)) } }
-                words(activity.resources.getQuantityString(R.plurals.block_times, block.count))
+                if (block.countVar != null) {
+                    words("$${block.countVar}")
+                } else {
+                    value(block.count.toString()) { dialogs.editCount(block.count) { replace(path, block.copy(count = it)) } }
+                    words(activity.resources.getQuantityString(R.plurals.block_times, block.count))
+                }
             }
             is Block.Comment -> value(block.text.ifEmpty { activity.getString(R.string.block_comment_placeholder) }) {
                 dialogs.editComment(block.text) { replace(path, Block.Comment(it)) }

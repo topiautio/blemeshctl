@@ -1,0 +1,8 @@
+# Candle flicker: warm amber and orange glow with random brightness and dwell.
+# Stop the loop with Ctrl-C (or Pysäytä in the Android app).
+
+on
+
+loop:
+  color random ff4000..ff8814 random 35..85
+  wait random 180ms..450ms

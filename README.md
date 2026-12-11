@@ -93,10 +93,14 @@ Control a light by its MAC address:
 blemeshctl on --address A4:C1:38:93:1B:72
 blemeshctl color 00ff00 --address A4:C1:38:93:1B:72
 blemeshctl color '#00ff00' --brightness 65 --address A4:C1:38:93:1B:72
+blemeshctl color --from-image sunset.png --address A4:C1:38:93:1B:72
 blemeshctl white --address A4:C1:38:93:1B:72
 blemeshctl off --address A4:C1:38:93:1B:72
 ```
 
+`--from-image PATH` extracts a saturated dominant RGB colour using built-in
+PNG, BMP, and PNM decoders (install Pillow via `pip install 'blemeshctl[images]'`,
+or have `ffmpeg`/`magick` on `PATH`, for JPEG and WebP).
 `--brightness` takes a value from 1 through 100. If exactly one compatible
 light is advertising, `--address` may be omitted. The mesh address is read
 from the light's current advertisement, so it doesn't need to be configured.
@@ -291,12 +295,24 @@ loop:
 | Instruction | Effect |
 | --- | --- |
 | `on`, `off` | Turn the light on or off |
-| `color RRGGBB [brightness]` | Set a solid colour, optionally with brightness 1–100 |
+| `color RRGGBB [brightness]` | Set a solid colour (or `--from-image` on `color` CLI), optionally with brightness 1–100 |
 | `white [brightness]` | Switch to the white LEDs, for example `white` or `white 60` |
-| `wait duration` | Pause |
+| `wait duration` | Pause (also accepts `$var` or `random 200ms..1s`) |
+| `wait until HH:MM` | Wait until the next local occurrence of `HH:MM` (supports midnight wraparound) |
+| `fade ... over DURATION` | Interpolate RGB colour (`RRGGBB [B] to RRGGBB [B]`), `white [B] to B`, `brightness B`, or to `off` (minimum 200 ms per step, capped at 300 intervals) |
 | `rainbow duration` | Sweep through the saturated colour wheel, holding each step for `duration` |
-| `repeat N:` | Run the indented block `N` times |
+| `set NAME = EXPR` | Bind or update an integer/duration/colour variable (`$var`, `+`, `-`, `*`, `/`, `%`, `random`, `random A..B`) |
+| `repeat N:` | Run the indented block `N` times (`N` may be `$var`, capped at 1,000,000) |
 | `loop:` | Run the indented block forever |
+
+Add `--max-runtime DURATION` to `blemeshctl script` to abort looping scripts
+automatically after a wall-clock limit (checked before every step and used to cap
+pending `wait` delays). Bundled gallery examples include
+[candle flicker](examples/candle-flicker.blemesh),
+[thunderstorm](examples/thunderstorm.blemesh),
+[police lights](examples/police-lights.blemesh),
+[breathing](examples/breathing.blemesh), and
+[sunrise](examples/sunrise.blemesh).
 
 A duration is a positive number of seconds, optionally ending in `ms`, `s`, or
 `m`; for example `0.5`, `250ms`, `1s`, or `2m`.
@@ -478,6 +494,65 @@ range of the lights at the start time. List or cancel it with
 runner holds the light's Bluetooth connection, so the phone app cannot control
 that light until the ramp ends. `examples/sunrise.blemesh` is a 2-minute demo of
 the same ramp that you can run with `blemeshctl script`.
+
+### Circadian colour temperature
+
+`blemeshctl circadian` computes a warm-to-daylight Kelvin curve and applies its
+interpolated RGB colour (or switches to `--white-above KELVIN` white mode above a
+daylight threshold):
+
+```bash
+blemeshctl circadian --dry-run --json
+blemeshctl circadian --lat 60.17 --lon 24.94 --light bedroom --watch --interval 5m
+blemeshctl circadian --at 21:30 --sunrise 06:30 --sunset 20:30 --address A4:C1:38:93:1B:72
+```
+
+### Desktop screen ambient sync
+
+`blemeshctl ambient` samples the desktop screen and streams smoothed,
+deadband-filtered colours over a persistent connection (`--mode dominant|average`,
+`--interval >= 100ms`, `--smoothing`, `--min-change`, `--auto-brightness`):
+
+```bash
+blemeshctl ambient --light desk --interval 250ms --auto-brightness
+```
+
+Wayland sessions prefer `grim` (wlroots/Sway/Hyprland) or `spectacle` (KDE);
+X11 sessions prefer `mss` (`pip install 'blemeshctl[ambient]'`), `ffmpeg`, or
+ImageMagick `import`. Force a backend explicitly with `--backend`.
+
+### Audio-reactive mode
+
+`blemeshctl audio` captures live 16 kHz mono PCM from desktop playback (`monitor`)
+or a microphone (`mic`) via `parec` or `pw-record`, splits bass (<250 Hz), mid,
+and treble (>2 kHz) energy bands, and rate-limits BLE commands (`--interval`
+minimum 80 ms, default 200 ms) while reporting effective Hz and send latency:
+
+```bash
+blemeshctl audio --light desk --mode bands --interval 200ms
+blemeshctl audio --mode pulse --color ff8800 --source mic --duration 30s
+```
+
+### Local HTTP and MQTT bridge
+
+`blemeshctl serve` exposes the retained-connection daemon over a local HTTP REST
+API (`127.0.0.1:8765` by default) and/or an MQTT broker with optional Home
+Assistant MQTT Light discovery (`--ha-discovery`):
+
+```bash
+blemeshctl serve                                          # HTTP on localhost (127.0.0.1:8765)
+blemeshctl serve --host 0.0.0.0 --token "$BRIDGE_TOKEN"   # LAN access requires a bearer token
+blemeshctl serve --mqtt-broker 127.0.0.1 --ha-discovery   # Home Assistant MQTT discovery
+```
+
+Security and state defaults:
+- Binding HTTP to any non-loopback address without `--token` / `BLEMESHCTL_SERVE_TOKEN`
+  is refused at startup; all token comparisons are constant-time.
+- Mesh credentials (`--mesh-name`, `--password`) and tokens are never returned in
+  HTTP JSON responses or MQTT discovery payloads.
+- HTTP `/state` and MQTT `/state` publish **only** confirmed `0xDB` readback state
+  (`optimistic: false` in Home Assistant discovery). Write acknowledgements are
+  kept separate from physical state (`/ack`).
 
 ## Android app
 
@@ -691,6 +766,20 @@ still run if you decline), and `WAKE_LOCK`, which keeps the CPU awake only while
 a timer is sending commands and for a few seconds after an automation's alarm.
 Automations add `SCHEDULE_EXACT_ALARM` (see above) and `RECEIVE_BOOT_COMPLETED`,
 which sets their alarm again after a restart.
+
+The light screen also provides **Väri kuvasta…** (pick a photo or take a picture
+to extract its dominant colour), **Päivänvalo** (apply the current circadian
+colour temperature), and **Ääniohjaus…** (`RECORD_AUDIO`, requested only after
+showing an in-app privacy notice; microphone audio is analysed solely in RAM to
+drive colour/brightness bands and is never recorded, saved, or uploaded).
+
+External automation intents (Tasker broadcasts such as
+`io.github.topiautio.blemeshctl.action.TURN_ON` and NFC/deep-link URIs such as
+`blemeshctl://color?target=Tyopoyta&color=ff8800&brightness=80&token=…`) are
+disabled by default. Turn on **Ulkoiset komennot (Tasker / NFC)** in
+**Asetukset**, copy the generated secret token, and include it as extra `token`
+or query parameter `token`; mesh credentials are never accepted or exposed by
+external intents.
 
 Signed APKs are attached to GitHub Releases whose tags start with `android-v`,
 for example `android-v0.5.0`. These releases are not marked as latest, so the

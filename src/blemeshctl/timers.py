@@ -50,12 +50,23 @@ from typing import Any, Protocol
 from .daemon import MAX_IDLE_TIMEOUT, runtime_directory
 from .protocol import COMMAND_ON_OFF, off_parameters, parse_rgb
 from .script import (
+    FADE_MIN_STEP_MS,
     RAINBOW_COLORS,
     Delay,
+    DurationLiteral,
+    DynamicColor,
+    DynamicRainbow,
+    DynamicRepeat,
+    DynamicWait,
+    DynamicWhite,
+    Fade,
     LightCommand,
     Loop,
     Rainbow,
+    RandomDurationRange,
     ScriptStep,
+    SetVar,
+    WaitUntil,
     execute_script,
     parse_script,
 )
@@ -382,14 +393,16 @@ def format_wake_time(timestamp: float) -> str:
 
 
 def count_commands(program: Sequence[ScriptStep]) -> int | None:
-    """Return how many commands a program sends, or None when it never ends."""
+    """Return how many commands a program sends, or None when it never ends or is dynamic."""
 
     total = 0
     for step in program:
-        if isinstance(step, LightCommand):
+        if isinstance(step, (LightCommand, DynamicColor, DynamicWhite)):
             total += 1
-        elif isinstance(step, Rainbow):
+        elif isinstance(step, (Rainbow, DynamicRainbow)):
             total += len(RAINBOW_COLORS)
+        elif isinstance(step, (Fade, DynamicRepeat)):
+            return None
         elif isinstance(step, Loop):
             if step.count is None:
                 return None
@@ -405,7 +418,21 @@ def longest_wait(program: Sequence[ScriptStep]) -> float:
     for step in program:
         if isinstance(step, (Delay, Rainbow)):
             longest = max(longest, step.seconds)
-        elif isinstance(step, Loop):
+        elif isinstance(step, (DynamicWait, DynamicRainbow)):
+            if isinstance(step.duration_expr, DurationLiteral):
+                longest = max(longest, step.duration_expr.milliseconds / 1000.0)
+            elif isinstance(step.duration_expr, RandomDurationRange):
+                longest = max(longest, step.duration_expr.high_ms / 1000.0)
+            else:
+                longest = max(longest, MAX_HOLD_WAIT_SECONDS + 1.0)
+        elif isinstance(step, WaitUntil):
+            longest = max(longest, 86400.0)
+        elif isinstance(step, Fade):
+            if isinstance(step.duration_expr, DurationLiteral):
+                longest = max(longest, min(step.duration_expr.milliseconds / 1000.0, FADE_MIN_STEP_MS / 1000.0))
+            else:
+                longest = max(longest, FADE_MIN_STEP_MS / 1000.0)
+        elif isinstance(step, (Loop, DynamicRepeat)):
             longest = max(longest, longest_wait(step.body))
     return longest
 
@@ -414,7 +441,7 @@ def final_off_line(program: Sequence[ScriptStep]) -> int | None:
     """Return the source line of a top-level ``off`` that ends the program."""
 
     for step in reversed(program):
-        if isinstance(step, Delay):
+        if isinstance(step, (Delay, DynamicWait, WaitUntil, SetVar)):
             continue
         if (
             isinstance(step, LightCommand)

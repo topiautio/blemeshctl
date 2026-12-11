@@ -20,12 +20,36 @@ class CompletionsTests(unittest.TestCase):
     def test_extract_covers_all_top_level_and_nested_commands(self) -> None:
         spec = extract_command_spec(build_parser())
         self.assertTrue(
-            {"scan", "on", "off", "color", "white", "flash", "script", "fade", "sunrise",
-             "alias", "group", "scene", "timers", "state", "probe-state", "doctor", "daemon", "completions"}
+            {
+                "scan",
+                "on",
+                "off",
+                "color",
+                "white",
+                "flash",
+                "script",
+                "fade",
+                "sunrise",
+                "circadian",
+                "serve",
+                "ambient",
+                "audio",
+                "alias",
+                "group",
+                "scene",
+                "timers",
+                "state",
+                "probe-state",
+                "doctor",
+                "daemon",
+                "completions",
+            }
             <= set(spec.subcommands)
         )
         self.assertEqual(set(spec.subcommands["daemon"].subcommands), {"status", "stop"})
         self.assertIn("--json", {f for opt in spec.subcommands["scan"].options for f in opt.flags})
+        self.assertIn("--from-image", {f for opt in spec.subcommands["color"].options for f in opt.flags})
+        self.assertIn("--max-runtime", {f for opt in spec.subcommands["script"].options for f in opt.flags})
         self.assertIn("--json", {f for opt in spec.subcommands["daemon"].subcommands["status"].options for f in opt.flags})
         self.assertNotIn("--json", {f for opt in spec.subcommands["daemon"].subcommands["stop"].options for f in opt.flags})
 
@@ -93,6 +117,7 @@ class CompletionsTests(unittest.TestCase):
         self.assertIn("--json", lines["STATUS"].split())
         self.assertNotIn("--json", lines["STOP"].split())
         self.assertIn("red", lines["FLASH"].split())
+        self.assertIn("--from-image)", script)
 
 
 if __name__ == "__main__":
