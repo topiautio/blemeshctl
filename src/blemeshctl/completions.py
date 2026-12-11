@@ -141,7 +141,7 @@ def _walk_commands(spec: CommandSpec) -> list[CommandSpec]:
 def _value_kind_for_option(option: OptionSpec) -> str | None:
     if "--light" in option.flags:
         return "light"
-    if "--from-file" in option.flags:
+    if "--from-file" in option.flags or "--from-image" in option.flags:
         return "file"
     if "--to" in option.flags:
         return "fade_to"
@@ -267,7 +267,7 @@ def render_bash(parser: argparse.ArgumentParser) -> str:
             '            COMPREPLY=($(compgen -W "$(_blemeshctl_lights)" -- "$cur"))',
             "            return 0",
             "            ;;",
-            "        --from-file)",
+            "        --from-file|--from-image)",
             '            COMPREPLY=($(compgen -f -- "$cur"))',
             "            return 0",
             "            ;;",
@@ -275,7 +275,7 @@ def render_bash(parser: argparse.ArgumentParser) -> str:
             '            COMPREPLY=($(compgen -W "off" -- "$cur"))',
             "            return 0",
             "            ;;",
-            f"        {'|'.join(flag for flag in value_flags if flag not in ('--light', '--from-file', '--to'))})",
+            f"        {'|'.join(flag for flag in value_flags if flag not in ('--light', '--from-file', '--from-image', '--to'))})",
             "            return 0",
             "            ;;",
             "    esac",

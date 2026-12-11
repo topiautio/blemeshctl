@@ -1,0 +1,21 @@
+# Police lights: alternating red and blue double flashes using variables.
+# Stop the loop with Ctrl-C (or Pysäytä in the Android app).
+
+set flashes = 2
+set hold = 200ms
+set red = #ff0000
+set blue = #0000ff
+
+on
+
+loop:
+  repeat $flashes:
+    color $red 100
+    wait $hold
+    off
+    wait $hold
+  repeat $flashes:
+    color $blue 100
+    wait $hold
+    off
+    wait $hold

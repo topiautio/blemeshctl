@@ -35,6 +35,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.ReceiveChannel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -542,6 +543,151 @@ class LightController(
         }
     }
 
+    /**
+     * Stream real-time RGB commands to one light or a group while holding connections open.
+     *
+     * Runs as a stoppable [RunningWork] program and consumes from a conflated channel so BLE link
+     * latency drops intermediate frames instead of queuing a backlog.
+     */
+    fun startLiveColorStream(
+        target: ControlTarget,
+        title: String,
+        commands: ReceiveChannel<QuickCommand.Colour>,
+        onSent: (Long) -> Unit = {},
+        onError: (Throwable) -> Unit = {},
+    ): Boolean {
+        if (busy || !readyOrExplain()) return false
+        return when (target) {
+            is ControlTarget.Light -> {
+                val link = mainLink ?: return false
+                val address = target.address.uppercase(Locale.ROOT)
+                val credentials = credentials()
+                cancelWarmConnection()
+                warmHeld = false
+                releaseGroupLinks()
+                startProgram(RunningWork(target, title, program = true)) {
+                    var sentCount = 0
+                    var lastRgb: Int? = null
+                    var lastLabel = title
+                    try {
+                        postStatus("$title käynnistetään…")
+                        for (cmd in commands) {
+                            val t0 = clock()
+                            val spec = describe(cmd)
+                            if (link.connectedAddress?.uppercase(Locale.ROOT) != address && connecting.add(address)) {
+                                notifyChanged()
+                            }
+                            val receipt = link.send(address, lightInfo[address], credentials, spec.opcode, spec.parameters)
+                            connecting -= address
+                            learn(receipt.info, remember = true)
+                            sentCount++
+                            lastRgb = spec.rgb
+                            lastLabel = spec.label
+                            record(target, SentState(spec.label, spec.rgb, SentOutcome.ACKNOWLEDGED, 1, 1, clock()))
+                            onSent((clock() - t0).coerceAtLeast(0L))
+                        }
+                        if (sentCount > 0) {
+                            postStatus("$title päättyi ($sentCount komentoa). Fyysistä tilaa ei vahvistettu.")
+                        } else {
+                            postStatus("$title päättyi.")
+                        }
+                    } catch (exception: CancellationException) {
+                        record(target, SentState(lastLabel, lastRgb, SentOutcome.STOPPED, 0, 1, clock()))
+                        postStatus("$title pysäytettiin ja BLE-yhteys katkaistaan.")
+                        throw exception
+                    } catch (exception: Exception) {
+                        if (exception is InitialConnectionException) unreachable += address
+                        record(target, SentState(lastLabel, lastRgb, outcomeOf(exception), 0, 1, clock()))
+                        showError(exception)
+                        onError(exception)
+                    } finally {
+                        connecting -= address
+                    }
+                }
+                true
+            }
+            is ControlTarget.Group -> {
+                val main = mainLink ?: return false
+                val group = groupOrExplain(target) ?: return false
+                val credentials = credentials()
+                cancelWarmConnection()
+                warmHeld = false
+                startProgram(RunningWork(target, title, program = true)) {
+                    val activeMembers = LinkedHashSet<String>()
+                    var sentCount = 0
+                    var lastRgb: Int? = null
+                    var lastLabel = title
+                    try {
+                        main.disconnect()
+                        releaseGroupLinks(keep = group.members.toSet())
+                        locateGroupMembers(group)
+                        for (member in group.members) {
+                            connecting += member
+                            notifyChanged()
+                            try {
+                                val receipt = groupLink(member).connect(member, lightInfo[member], credentials)
+                                learn(receipt.info, remember = false)
+                                activeMembers += member
+                            } catch (exception: CancellationException) {
+                                throw exception
+                            } catch (exception: Exception) {
+                                if (exception is InitialConnectionException) unreachable += member
+                            } finally {
+                                connecting -= member
+                                notifyChanged()
+                            }
+                        }
+                        if (activeMembers.isEmpty()) {
+                            postStatus("Yhtäkään ryhmän '${group.name}' valoa ei saatu kiinni.")
+                            return@startProgram
+                        }
+                        postStatus("$title käynnissä ryhmälle '${group.name}' (${activeMembers.size}/${group.members.size} valoa)…")
+                        for (cmd in commands) {
+                            val t0 = clock()
+                            val spec = describe(cmd)
+                            var acked = 0
+                            val iterator = activeMembers.iterator()
+                            while (iterator.hasNext()) {
+                                val member = iterator.next()
+                                try {
+                                    groupLink(member).send(member, lightInfo[member], credentials, spec.opcode, spec.parameters)
+                                    acked++
+                                    record(ControlTarget.Light(member), SentState(spec.label, spec.rgb, SentOutcome.ACKNOWLEDGED, 1, 1, clock()))
+                                } catch (exception: CancellationException) {
+                                    throw exception
+                                } catch (exception: Exception) {
+                                    iterator.remove()
+                                    runCatching { groupLink(member).disconnect() }
+                                    record(ControlTarget.Light(member), SentState(spec.label, spec.rgb, outcomeOf(exception), 0, 1, clock()))
+                                }
+                            }
+                            if (acked == 0) {
+                                record(target, SentState(spec.label, spec.rgb, SentOutcome.FAILED, 0, group.members.size, clock()))
+                                postStatus("$title katkesi: yhteys ryhmän '${group.name}' valoihin katkesi.")
+                                break
+                            }
+                            sentCount++
+                            lastRgb = spec.rgb
+                            lastLabel = spec.label
+                            val outcome = if (acked == group.members.size) SentOutcome.ACKNOWLEDGED else SentOutcome.PARTIAL
+                            record(target, SentState(spec.label, spec.rgb, outcome, acked, group.members.size, clock()))
+                            onSent((clock() - t0).coerceAtLeast(0L))
+                        }
+                        if (sentCount > 0) postStatus("$title päättyi ($sentCount päivitystä).")
+                    } catch (exception: CancellationException) {
+                        record(target, SentState(lastLabel, lastRgb, SentOutcome.STOPPED, 0, group.members.size, clock()))
+                        postStatus("$title pysäytettiin ja ryhmän BLE-yhteydet katkaistaan.")
+                        throw exception
+                    } catch (exception: Exception) {
+                        showError(exception)
+                        onError(exception)
+                    }
+                }
+                true
+            }
+        }
+    }
+
     // --- Quick actions ---------------------------------------------------------------------------
 
     /** Suspend until no scan, command, script or scene is running. */
@@ -574,6 +720,18 @@ class LightController(
             is QuickAction.Power -> {
                 val before = records
                 send(action.target, if (action.on) QuickCommand.On else QuickCommand.Off)
+                awaitIdle()
+                sentResult(action.target, before)
+            }
+            is QuickAction.Colour -> {
+                val before = records
+                send(action.target, QuickCommand.Colour(action.red, action.green, action.blue, action.brightness))
+                awaitIdle()
+                sentResult(action.target, before)
+            }
+            is QuickAction.White -> {
+                val before = records
+                send(action.target, QuickCommand.White(action.brightness))
                 awaitIdle()
                 sentResult(action.target, before)
             }

@@ -36,6 +36,8 @@
          newer the user may refuse exact alarms; the alarm is then inexact. -->
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- Live audio-reactive lighting; microphone frames are analysed in RAM on-device only and never saved or uploaded. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
 
     <application
         android:allowBackup="false"
@@ -77,6 +79,9 @@
         </activity>
         <activity
             android:name=".ui.DiagnosticsActivity"
+            android:exported="false" />
+        <activity
+            android:name=".ui.AudioReactiveActivity"
             android:exported="false" />
         <service
             android:name=".timer.TimerService"
@@ -135,5 +140,38 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/quick_widget_info" />
         </receiver>
+        <!-- Exported only when explicitly opted in via Settings; every command requires the generated secret token. -->
+        <receiver
+            android:name=".intent.ExternalCommandReceiver"
+            android:exported="true"
+            tools:ignore="ExportedReceiver">
+            <intent-filter>
+                <action android:name="io.github.topiautio.blemeshctl.action.TURN_ON" />
+                <action android:name="io.github.topiautio.blemeshctl.action.TURN_OFF" />
+                <action android:name="io.github.topiautio.blemeshctl.action.TOGGLE" />
+                <action android:name="io.github.topiautio.blemeshctl.action.SET_COLOR" />
+                <action android:name="io.github.topiautio.blemeshctl.action.SET_WHITE" />
+                <action android:name="io.github.topiautio.blemeshctl.action.APPLY_SCENE" />
+            </intent-filter>
+        </receiver>
+        <activity
+            android:name=".intent.ExternalCommandActivity"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="blemeshctl" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.nfc.action.NDEF_DISCOVERED" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="blemeshctl" />
+            </intent-filter>
+        </activity>
     </application>
 </manifest>

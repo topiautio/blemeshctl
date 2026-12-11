@@ -1,0 +1,14 @@
+# Thunderstorm: moody blue-grey sky punctuated by random lightning flashes.
+# Stop the loop with Ctrl-C (or Pysäytä in the Android app).
+
+on
+color 142040 30
+
+loop:
+  wait random 2s..6s
+  repeat 2:
+    white random 80..100
+    wait random 100ms..200ms
+    color 142040 15
+    wait random 100ms..250ms
+  fade 142040 30 over 1.5s

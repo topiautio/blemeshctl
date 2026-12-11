@@ -41,12 +41,18 @@ object ScriptSnippets {
 
         val first = start + prefix.length + indentation.length
         val words = lines.first().split(' ')
-        val value = words.getOrNull(1)?.removeSuffix(":")
+        val valueIndex = when (block) {
+            is Block.WaitUntil -> 2
+            is Block.SetVar -> 3
+            else -> 1
+        }
+        val value = words.getOrNull(valueIndex)?.removeSuffix(":")
         return if (value.isNullOrEmpty()) {
             val caret = start + replacement.length
             TextInsertion(start, end, replacement, caret, caret)
         } else {
-            val valueStart = first + words.first().length + 1
+            val offsetBefore = words.take(valueIndex).sumOf { it.length + 1 }
+            val valueStart = first + offsetBefore
             TextInsertion(start, end, replacement, valueStart, valueStart + value.length)
         }
     }

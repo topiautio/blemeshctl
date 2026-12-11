@@ -30,10 +30,47 @@ sealed interface Block {
         }
     }
 
+    /** `wait until HH:MM`. */
+    data class WaitUntil(val hour: Int, val minute: Int) : Block {
+        init {
+            require(hour in 0..23) { "hour must be 0..23" }
+            require(minute in 0..59) { "minute must be 0..59" }
+        }
+    }
+
     /** One sweep through every colour, [millis] on each. */
     data class Rainbow(val millis: Long) : Block {
         init {
             require(millis > 0) { "a rainbow step must be positive" }
+        }
+    }
+
+    /** `fade <spec>` where [spec] is validated by [BleMeshScript.parseLine]. */
+    data class Fade(val spec: String) : Block {
+        init {
+            val cleaned = spec.trim()
+            require(cleaned.isNotEmpty()) { "fade specification cannot be empty" }
+            val parsed = BleMeshScript.parseLine("fade $cleaned", "<block>", 1)
+            require(parsed is ScriptLine.Instruction && parsed.step is FadeStep) { "invalid fade specification" }
+        }
+    }
+
+    /** `set <name> = <expr>`. */
+    data class SetVar(val name: String, val expr: String) : Block {
+        init {
+            val cleanedExpr = expr.trim()
+            require(name.isNotBlank() && cleanedExpr.isNotEmpty()) { "set requires variable name and expression" }
+            val parsed = BleMeshScript.parseLine("set $name = $cleanedExpr", "<block>", 1)
+            require(parsed is ScriptLine.Instruction && parsed.step is SetVarStep) { "invalid set statement" }
+        }
+    }
+
+    /** A dynamic `color`, `white`, `wait`, or `rainbow` line using `$var` or `random`. */
+    data class DynamicLine(val line: String, val isLightCommand: Boolean, val isDelay: Boolean) : Block {
+        init {
+            val cleaned = line.trim()
+            val parsed = BleMeshScript.parseLine(cleaned, "<block>", 1)
+            require(parsed is ScriptLine.Instruction) { "dynamic line cannot be a block header" }
         }
     }
 
@@ -47,10 +84,21 @@ sealed interface Block {
         fun withBody(body: List<Block>): Container
     }
 
-    /** `repeat N:` */
-    data class Repeat(val count: Int, override val body: List<Block> = emptyList()) : Container {
+    /** `repeat N:` or `repeat $var:`. */
+    data class Repeat(
+        val count: Int = 1,
+        override val body: List<Block> = emptyList(),
+        val countVar: String? = null,
+    ) : Container {
         init {
-            require(count > 0) { "a repeat count must be positive" }
+            if (countVar == null) {
+                require(count in 1..BleMeshScript.MAX_REPEAT_COUNT) {
+                    "a repeat count must be from 1 through ${BleMeshScript.MAX_REPEAT_COUNT}"
+                }
+            } else {
+                val parsed = BleMeshScript.parseLine("repeat \$$countVar:", "<block>", 1)
+                require(parsed is ScriptLine.Header && parsed.countVar == countVar) { "invalid repeat variable" }
+            }
         }
 
         override fun withBody(body: List<Block>): Repeat = copy(body = body)
@@ -88,14 +136,26 @@ data class BlockProblem(val path: List<Int>?, val kind: Kind) {
         /** No blocks at all, comments aside. */
         EMPTY_SCRIPT,
 
-        /** Nothing would change the light: no on, off, colour, white or rainbow. */
+        /** Nothing would change the light: no on, off, colour, white, fade or rainbow. */
         NO_LIGHT_COMMAND,
 
         /** A repeat or forever block with nothing inside, comments aside. */
         EMPTY_BODY,
 
-        /** A forever block with no wait or rainbow inside, which would flood the light. */
+        /** A forever block with no wait, fade or rainbow inside, which would flood the light. */
         ENDLESS_WITHOUT_WAIT,
+
+        /** Uses an undefined variable, wrong type, or invalid runtime expression. */
+        UNKNOWN_VARIABLE,
+
+        /** `fade brightness` appears before any light state has been set. */
+        FADE_WITHOUT_STATE,
+
+        /** Container nesting exceeds [BleMeshScript.MAX_NESTING_DEPTH]. */
+        TOO_DEEP,
+
+        /** More than [BleMeshScript.MAX_VARIABLES] distinct variables. */
+        TOO_MANY_VARIABLES,
     }
 }
 
@@ -123,10 +183,15 @@ object ScriptBlocks {
         var indentation: Int?,
         val headerIndentation: Int,
         val count: Int?,
+        val countVar: String? = null,
     ) {
         val body = mutableListOf<Block>()
 
-        fun container(): Block = if (count == null) Block.Forever(body.toList()) else Block.Repeat(count, body.toList())
+        fun container(): Block = when {
+            countVar != null -> Block.Repeat(count = 1, body = body.toList(), countVar = countVar)
+            count == null -> Block.Forever(body.toList())
+            else -> Block.Repeat(count, body.toList())
+        }
 
         /** Comments indented at least this much belong inside. */
         fun commentIndentation(): Int = indentation ?: (headerIndentation + 1)
@@ -170,8 +235,8 @@ object ScriptBlocks {
             }
 
             when (val parsed = BleMeshScript.parseLine(content, source, number)) {
-                is ScriptLine.Header -> stack += Frame(null, indent, parsed.count)
-                is ScriptLine.Instruction -> stack.last().body += instruction(content)
+                is ScriptLine.Header -> stack += Frame(null, indent, parsed.count, parsed.countVar)
+                is ScriptLine.Instruction -> stack.last().body += instruction(content, parsed.step)
             }
         }
 
@@ -206,19 +271,28 @@ object ScriptBlocks {
     }
 
     /** The block for a line that [BleMeshScript.parseLine] has accepted. */
-    private fun instruction(content: String): Block {
+    private fun instruction(content: String, step: ScriptStep): Block {
         val words = content.split(WHITESPACE)
-        return when (words.first()) {
-            "on" -> Block.On
-            "off" -> Block.Off
-            "color" -> {
-                val rgb = TelinkProtocol.parseRgb(words[1])
-                Block.Colour((rgb.red shl 16) or (rgb.green shl 8) or rgb.blue, words.getOrNull(2)?.toInt() ?: 100)
+        return when (step) {
+            is LightCommand -> when (words.first()) {
+                "on" -> Block.On
+                "off" -> Block.Off
+                "color" -> {
+                    val rgb = TelinkProtocol.parseRgb(words[1])
+                    Block.Colour((rgb.red shl 16) or (rgb.green shl 8) or rgb.blue, words.getOrNull(2)?.toInt() ?: 100)
+                }
+                // An older script's temperature, such as 4600K, is ignored by the light and dropped here.
+                "white" -> Block.White(words.drop(1).lastOrNull { !it.endsWith("K") && !it.endsWith("k") }?.toInt() ?: 100)
+                else -> error("unexpected instruction ${words.first()}")
             }
-            // An older script's temperature, such as 4600K, is ignored by the light and dropped here.
-            "white" -> Block.White(words.drop(1).lastOrNull { !it.endsWith("K") && !it.endsWith("k") }?.toInt() ?: 100)
-            "wait" -> Block.Wait(checkNotNull(BleMeshScript.durationMillis(words[1])))
-            "rainbow" -> Block.Rainbow(checkNotNull(BleMeshScript.durationMillis(words[1])))
+            is WaitStep -> Block.Wait(step.milliseconds)
+            is RainbowStep -> Block.Rainbow(step.milliseconds)
+            is WaitUntilStep -> Block.WaitUntil(step.hour, step.minute)
+            is FadeStep -> Block.Fade(words.drop(1).joinToString(" "))
+            is SetVarStep -> Block.SetVar(step.name, words.drop(3).joinToString(" "))
+            is DynamicColorStep, is DynamicWhiteStep -> Block.DynamicLine(words.joinToString(" "), isLightCommand = true, isDelay = false)
+            is DynamicWaitStep -> Block.DynamicLine(words.joinToString(" "), isLightCommand = false, isDelay = true)
+            is DynamicRainbowStep -> Block.DynamicLine(words.joinToString(" "), isLightCommand = true, isDelay = true)
             else -> error("unexpected instruction ${words.first()}")
         }
     }
@@ -243,8 +317,12 @@ object ScriptBlocks {
         is Block.Colour -> String.format(Locale.ROOT, "color %06x %d", block.rgb, block.brightness)
         is Block.White -> "white ${block.brightness}"
         is Block.Wait -> "wait ${formatDuration(block.millis)}"
+        is Block.WaitUntil -> String.format(Locale.ROOT, "wait until %02d:%02d", block.hour, block.minute)
         is Block.Rainbow -> "rainbow ${formatDuration(block.millis)}"
-        is Block.Repeat -> "repeat ${block.count}:"
+        is Block.Fade -> "fade ${block.spec.trim()}"
+        is Block.SetVar -> "set ${block.name} = ${block.expr.trim()}"
+        is Block.DynamicLine -> block.line.trim()
+        is Block.Repeat -> if (block.countVar != null) "repeat $${block.countVar}:" else "repeat ${block.count}:"
         is Block.Forever -> "loop:"
         is Block.Comment -> commentText(block.text).let { if (it.isEmpty()) "#" else "# $it" }
     }
@@ -268,31 +346,70 @@ object ScriptBlocks {
 
     fun problems(blocks: List<Block>): List<BlockProblem> {
         val problems = mutableListOf<BlockProblem>()
-        fun check(blocks: List<Block>, parent: List<Int>) {
-            blocks.forEachIndexed { index, block ->
+        fun check(items: List<Block>, parent: List<Int>, depth: Int) {
+            items.forEachIndexed { index, block ->
                 if (block !is Block.Container) return@forEachIndexed
                 val path = parent + index
+                if (depth >= BleMeshScript.MAX_NESTING_DEPTH) {
+                    problems += BlockProblem(path, BlockProblem.Kind.TOO_DEEP)
+                }
                 if (block.body.none { it !is Block.Comment }) {
                     problems += BlockProblem(path, BlockProblem.Kind.EMPTY_BODY)
                 } else if (block is Block.Forever && !containsDelay(block.body)) {
                     problems += BlockProblem(path, BlockProblem.Kind.ENDLESS_WITHOUT_WAIT)
                 }
-                check(block.body, path)
+                check(block.body, path, depth + 1)
             }
         }
         if (blocks.none { it !is Block.Comment }) return listOf(BlockProblem(null, BlockProblem.Kind.EMPTY_SCRIPT))
-        check(blocks, emptyList())
+        check(blocks, emptyList(), 0)
         if (!containsLightCommand(blocks)) problems += BlockProblem(null, BlockProblem.Kind.NO_LIGHT_COMMAND)
+        if (problems.isEmpty()) {
+            val text = toText(blocks)
+            val parsed = runCatching { BleMeshScript.parse(text) }
+            val error = parsed.exceptionOrNull() as? ScriptException
+            if (error != null) {
+                val path = error.line?.let { linePaths(blocks)[it] }
+                val message = error.message.orEmpty()
+                val kind = when {
+                    "fade brightness" in message -> BlockProblem.Kind.FADE_WITHOUT_STATE
+                    "variables" in message -> BlockProblem.Kind.TOO_MANY_VARIABLES
+                    "nested" in message -> BlockProblem.Kind.TOO_DEEP
+                    else -> BlockProblem.Kind.UNKNOWN_VARIABLE
+                }
+                problems += BlockProblem(path, kind)
+            }
+        }
         return problems
     }
 
+    private fun linePaths(blocks: List<Block>): Map<Int, List<Int>> {
+        val map = LinkedHashMap<Int, List<Int>>()
+        var line = 1
+        fun walk(items: List<Block>, parent: List<Int>) {
+            items.forEachIndexed { index, block ->
+                val path = parent + index
+                map[line++] = path
+                if (block is Block.Container) walk(block.body, path)
+            }
+        }
+        walk(blocks, emptyList())
+        return map
+    }
+
     private fun containsDelay(blocks: List<Block>): Boolean = blocks.any { block ->
-        block is Block.Wait || block is Block.Rainbow || (block is Block.Container && containsDelay(block.body))
+        when (block) {
+            is Block.Wait, is Block.WaitUntil, is Block.Rainbow, is Block.Fade -> true
+            is Block.DynamicLine -> block.isDelay
+            is Block.Container -> containsDelay(block.body)
+            else -> false
+        }
     }
 
     private fun containsLightCommand(blocks: List<Block>): Boolean = blocks.any { block ->
         when (block) {
-            Block.On, Block.Off, is Block.Colour, is Block.White, is Block.Rainbow -> true
+            Block.On, Block.Off, is Block.Colour, is Block.White, is Block.Rainbow, is Block.Fade -> true
+            is Block.DynamicLine -> block.isLightCommand
             is Block.Container -> containsLightCommand(block.body)
             else -> false
         }

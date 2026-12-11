@@ -21,6 +21,11 @@
     <string name="rainbow_example">Sateenkaari</string>
     <string name="rename_light">Nimeä valo…</string>
     <string name="rgb_example">RGB-malli</string>
+    <string name="sunrise_example">Auringonnousu (2 min)</string>
+    <string name="candle_example">Kynttilänvalo</string>
+    <string name="thunderstorm_example">Ukkonen</string>
+    <string name="police_example">Hälytysvalot</string>
+    <string name="breathing_example">Hengittävä valo</string>
     <string name="run_script">Aja skripti</string>
     <string name="safety_note">Sovellus lähettää vain normaalit on/off-, väri- ja valkoisen valon komennot. Se ei tee paritusta, resetointia, provisiointia eikä OTA-päivityksiä.</string>
     <string name="save">Tallenna</string>
@@ -151,6 +156,12 @@
     <string name="sent_uncertain">lopputulos epävarma</string>
     <string name="sent_stopped">pysäytetty</string>
     <string name="read_state_action">Lue tila</string>
+    <string name="photo_color_action">Väri kuvasta…</string>
+    <string name="photo_color_title">Valitse kuva värin poimintaan</string>
+    <string name="photo_color_gallery">Valitse galleriasta</string>
+    <string name="photo_color_camera">Ota kuva</string>
+    <string name="photo_color_unreadable">Kuvaa ei voitu lukea.</string>
+    <string name="circadian_action">Päivänvalo</string>
     <string name="reported_off">Valo ilmoitti klo %1$s: pois päältä</string>
     <string name="reported_on">Valo ilmoitti klo %1$s: päällä · kirkkaus %2$d · %3$s</string>
     <string name="reported_colour">väri #%1$s</string>
@@ -341,9 +352,13 @@
     <string name="block_colour">Väri</string>
     <string name="block_white">Valkoinen</string>
     <string name="block_wait">Odota</string>
+    <string name="block_wait_until">Odota klo</string>
     <string name="block_repeat">Toista</string>
     <string name="block_forever">Toista ikuisesti</string>
     <string name="block_rainbow">Sateenkaari</string>
+    <string name="block_fade">Häivytys</string>
+    <string name="block_set_var">Muuttuja</string>
+    <string name="block_dynamic_line">Dynaaminen</string>
     <string name="block_comment">Muistiinpano</string>
     <string name="block_brightness">kirkkaus</string>
     <string name="block_brightness_value">%1$d %%</string>
@@ -366,19 +381,37 @@
     <string name="block_colour_help">Vaihtaa valon värin ja kirkkauden.</string>
     <string name="block_white_help">Vaihtaa valkoiseen valoon valitulla kirkkaudella.</string>
     <string name="block_wait_help">Pitää tauon ennen seuraavaa toimintoa.</string>
+    <string name="block_wait_until_help">Odottaa seuraavaan annettuun kellonaikaan.</string>
     <string name="block_repeat_help">Toistaa sisällään olevat toiminnot valitun määrän kertoja.</string>
     <string name="block_forever_help">Toistaa sisällään olevia toimintoja, kunnes painat Pysäytä. Sisään tarvitaan Odota.</string>
     <string name="block_rainbow_help">Käy kaikki värit läpi kerran. Valitset, kuinka kauan kukin väri näkyy.</string>
+    <string name="block_fade_help">Häivyttää tai muuttaa väriä ja kirkkautta liukuvasti annetussa ajassa.</string>
+    <string name="block_set_var_help">Asettaa muuttujan arvon, satunnaisarvon tai laskutoimituksen.</string>
+    <string name="block_dynamic_line_help">Komento, joka käyttää muuttujaa ($nimi) tai satunnaisuutta (random).</string>
     <string name="block_comment_help">Oma muistiinpano. Valolle ei lähetetä mitään.</string>
     <string name="block_problem_empty_script">Lisää ainakin yksi toiminto.</string>
     <string name="block_problem_no_light">Lisää ainakin yksi valoa ohjaava toiminto, esimerkiksi Päälle tai Väri.</string>
     <string name="block_problem_empty_body">Lisää tämän sisään ainakin yksi toiminto.</string>
     <string name="block_problem_endless">Lisää tämän sisään Odota, jotta valo ehtii näyttää jokaisen vaiheen.</string>
+    <string name="block_problem_unknown_var">Skriptissä on tuntematon muuttuja, väärä tyyppi tai virheellinen lauseke.</string>
+    <string name="block_problem_fade_state">Kirkkauden häivytys tarvitsee ensin värin tai valkoisen valon.</string>
+    <string name="block_problem_too_deep">Toistojen sisäkkäisyys on liian syvä (enintään 16 tasoa).</string>
+    <string name="block_problem_too_many_vars">Skriptissä on liian monta muuttujaa (enintään 64).</string>
     <string name="block_brightness_title">Kirkkaus</string>
     <string name="block_wait_title">Tauon pituus</string>
     <string name="block_rainbow_title">Yhden värin kesto</string>
     <string name="block_count_title">Toistokerrat</string>
     <string name="block_comment_title">Muistiinpano</string>
+    <string name="block_fade_title">Häivytys</string>
+    <string name="block_fade_hint">esim. ff0000 100 to 0000ff 100 over 5s</string>
+    <string name="block_fade_error">Anna kelvollinen fade-määritys (ilman fade-sanaa).</string>
+    <string name="block_set_var_title">Muuttuja</string>
+    <string name="block_var_name_hint">Muuttujan nimi, esim. kirkkaus</string>
+    <string name="block_var_expr_hint">Arvo tai lauseke, esim. 50 tai $kirkkaus + 10</string>
+    <string name="block_set_var_error">Tarkista muuttujan nimi ja lauseke.</string>
+    <string name="block_dynamic_line_title">Dynaaminen komento</string>
+    <string name="block_dynamic_line_hint">esim. color random tai wait random 200ms..1s</string>
+    <string name="block_dynamic_line_error">Anna kelvollinen komento.</string>
     <string name="block_colour_title">Väri</string>
     <string name="block_duration_amount">Kesto</string>
     <string name="block_duration_hint">esim. 1,5</string>
@@ -402,7 +435,15 @@
         <item>white K</item>
         <item>Valkoinen valo ja kirkkaus 1–100, esim. white 60.</item>
         <item>wait AIKA</item>
-        <item>Tauko, esim. wait 500ms, wait 2s tai wait 1m.</item>
+        <item>Tauko, esim. wait 500ms, wait 2s tai wait random 200ms..1s.</item>
+        <item>wait until HH:MM</item>
+        <item>Odottaa seuraavaan annettuun kellonaikaan, esim. wait until 07:00.</item>
+        <item>fade … over AIKA</item>
+        <item>Liukuva muutos, esim. fade ff0000 100 to 0000ff 100 over 5s tai fade brightness 20 over 2s.</item>
+        <item>set NIMI = ARVO</item>
+        <item>Muuttuja, esim. set b = 20 tai set b = $b + 10. Käyttö komennossa: color ff8800 $b.</item>
+        <item>random</item>
+        <item>Satunnainen väri (random) tai väli (random 20..80, random ff3800..ff8818, random 200ms..1s).</item>
         <item>rainbow AIKA</item>
         <item>Kaikki värit kerran, kukin AIKA, esim. rainbow 100ms.</item>
         <item>repeat N:</item>
@@ -508,4 +549,35 @@
     <string name="rename_scene_title">Nimeä kohtaus \'%1$s\'</string>
     <string name="delete_scene_title">Poistetaanko kohtaus \'%1$s\'?</string>
     <string name="delete_scene_message">Valoihin ei lähetetä mitään.</string>
+
+    <!-- External automation intents (Tasker broadcasts and NFC blemeshctl:// URIs). -->
+    <string name="settings_external_intents">Ulkoiset komennot (Tasker / NFC)</string>
+    <string name="settings_external_intents_enable">Salli Tasker- ja NFC-komennot</string>
+    <string name="settings_external_token_label">Tunniste: %1$s</string>
+    <string name="settings_external_token_none">Tunnistetta ei ole vielä luotu.</string>
+    <string name="settings_external_copy_token">Kopioi tunniste</string>
+    <string name="settings_external_regenerate_token">Luo uusi tunniste</string>
+    <string name="settings_external_token_copied">Tunniste kopioitiin leikepöydälle.</string>
+    <string name="settings_external_intents_help">Pois päältä oletuksena. Kun käytössä, lähetykset (esim. io.github.topiautio.blemeshctl.action.TURN_ON) ja NFC-tunnisteiden blemeshctl://on?target=…&amp;token=… -osoitteet vaativat yllä olevan tunnisteen. Mesh-salasanaa ei koskaan hyväksytä tai välitetä ulkoisista komennoista.</string>
+
+    <!-- Audio-reactive mode (live microphone analysis in RAM on-device only). -->
+    <string name="audio_reactive_action">Ääniohjaus…</string>
+    <string name="audio_title">Ääniohjaus</string>
+    <string name="audio_privacy_notice">Tietosuoja: Ääntä analysoidaan vain laitteen RAM-muistissa taajuus- ja voimakkuustietojen laskemiseksi. Ääntä ei tallenneta, säilytetä eikä lähetetä mihinkään. Käsittely päättyy heti, kun pysäytät tai poistut tästä näkymästä.</string>
+    <string name="audio_privacy_dialog_title">Mikrofonin käyttö ääniohjaukseen</string>
+    <string name="audio_privacy_confirm">Salli ja aloita</string>
+    <string name="audio_mode_label">Ohjaustila</string>
+    <string name="audio_mode_bands">Taajuusalueet</string>
+    <string name="audio_mode_drift">Liukuva väri</string>
+    <string name="audio_mode_pulse">Pulssi</string>
+    <string name="audio_interval_label">Lähetysväli vähintään: %1$d ms</string>
+    <string name="audio_level_label">Äänenvoimakkuus</string>
+    <string name="audio_stats_idle">Ei käynnissä. Aloita kuuntelu painamalla Aloita.</string>
+    <string name="audio_stats_running">Tahti: %1$.2f Hz · Viive: %2$s · Lähetetty: %3$d</string>
+    <string name="audio_latency_pending">—</string>
+    <string name="audio_latency_ms">%1$d ms</string>
+    <string name="audio_start">Aloita</string>
+    <string name="audio_stop">Pysäytä</string>
+    <string name="audio_permission_denied">Mikrofonilupa hylättiin. Ääniohjausta ei voitu käynnistää.</string>
+    <string name="audio_mic_unavailable">Mikrofonivirran avaaminen epäonnistui tässä laitteessa.</string>
 </resources>

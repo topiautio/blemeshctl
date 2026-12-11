@@ -15,6 +15,32 @@ sealed interface QuickAction {
     /** Send on or off to a light or a group. */
     data class Power(override val target: ControlTarget, val on: Boolean) : QuickAction
 
+    /** Send an RGB colour and brightness level to a light or a group. */
+    data class Colour(
+        override val target: ControlTarget,
+        val red: Int,
+        val green: Int,
+        val blue: Int,
+        val brightness: Int = 100,
+    ) : QuickAction {
+        init {
+            require(red in 0..255) { "Red out of range: $red" }
+            require(green in 0..255) { "Green out of range: $green" }
+            require(blue in 0..255) { "Blue out of range: $blue" }
+            require(brightness in 1..100) { "Brightness out of range: $brightness" }
+        }
+    }
+
+    /** Send white mode at a brightness level to a light or a group. */
+    data class White(
+        override val target: ControlTarget,
+        val brightness: Int = 100,
+    ) : QuickAction {
+        init {
+            require(brightness in 1..100) { "Brightness out of range: $brightness" }
+        }
+    }
+
     /** Apply a saved scene that ends by itself. */
     data class ApplyScene(override val target: ControlTarget, val scene: String) : QuickAction
 }

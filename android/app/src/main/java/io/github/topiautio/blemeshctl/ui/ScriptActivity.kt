@@ -45,6 +45,11 @@ class ScriptActivity : BaseActivity() {
     enum class Example(val asset: String, val label: Int) {
         RGB("rgb-cycle.blemesh", R.string.rgb_example),
         RAINBOW("rainbow.blemesh", R.string.rainbow_example),
+        SUNRISE("sunrise.blemesh", R.string.sunrise_example),
+        CANDLE("candle-flicker.blemesh", R.string.candle_example),
+        THUNDERSTORM("thunderstorm.blemesh", R.string.thunderstorm_example),
+        POLICE("police-lights.blemesh", R.string.police_example),
+        BREATHING("breathing.blemesh", R.string.breathing_example),
     }
 
     private lateinit var dialogs: LibraryDialogs
@@ -252,6 +257,10 @@ class ScriptActivity : BaseActivity() {
             Block.Colour(HexColour.parse(controller.settings.colour) ?: DEFAULT_COLOUR),
             Block.White(),
             Block.Wait(BlockDialogs.DEFAULT_WAIT),
+            Block.WaitUntil(7, 0),
+            Block.Fade("ff0000 100 to 0000ff 100 over 5s"),
+            Block.SetVar("x", "1"),
+            Block.DynamicLine("color random", isLightCommand = true, isDelay = false),
             Block.Repeat(BlockDialogs.DEFAULT_COUNT, listOf(Block.Wait(BlockDialogs.DEFAULT_WAIT))),
             Block.Forever(listOf(Block.Wait(BlockDialogs.DEFAULT_WAIT))),
             Block.Rainbow(BlockDialogs.DEFAULT_RAINBOW),

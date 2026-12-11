@@ -824,5 +824,44 @@ class LightControllerTests {
         assertEquals(QuickOutcome.DONE, result.outcome)
         assertEquals(listOf("main open A", "main send A 0xf1"), bench.events)
     }
+
+    @Test
+    fun aQuickColourAndWhiteActionSendExpectedCommands() = runTest {
+        val bench = Bench()
+        val controller = bench.controller(this)
+
+        val colour = controller.runQuickAction(QuickAction.Colour(ControlTarget.Light(A), 255, 136, 0, 75))
+        assertEquals(QuickOutcome.DONE, colour.outcome)
+        val white = controller.runQuickAction(QuickAction.White(ControlTarget.Light(A), 60))
+        assertEquals(QuickOutcome.DONE, white.outcome)
+
+        assertEquals(listOf("main open A", "main send A 0xf1", "main send A 0xf1"), bench.events)
+    }
+
+    @Test
+    fun liveColorStreamSendsBufferedUpdatesOnASingleLightAndStopsCleanly() = runTest {
+        val bench = Bench()
+        val controller = bench.controller(this)
+        val channel = kotlinx.coroutines.channels.Channel<QuickCommand.Colour>(kotlinx.coroutines.channels.Channel.CONFLATED)
+        val latencies = mutableListOf<Long>()
+
+        val started = controller.startLiveColorStream(
+            ControlTarget.Light(A),
+            "Ääniohjaus",
+            channel,
+            onSent = { latencies += it },
+        )
+        assertEquals(true, started)
+
+        channel.send(QuickCommand.Colour(255, 0, 0, 80))
+        advanceUntilIdle()
+        channel.send(QuickCommand.Colour(0, 255, 0, 60))
+        channel.close()
+        advanceUntilIdle()
+
+        assertEquals(listOf("main open A", "main send A 0xf1", "main send A 0xf1"), bench.events)
+        assertEquals(2, latencies.size)
+        assertEquals(false, controller.state.busy)
+    }
 }
 

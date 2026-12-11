@@ -1,6 +1,8 @@
 package io.github.topiautio.blemeshctl.ui
 
 import android.app.AlertDialog
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
@@ -8,20 +10,28 @@ import android.view.View
 import android.widget.Button
 import android.widget.CheckBox
 import android.widget.EditText
+import android.widget.TextView
+import android.widget.Toast
 import io.github.topiautio.blemeshctl.R
 import io.github.topiautio.blemeshctl.control.ControlState
+import io.github.topiautio.blemeshctl.intent.ExternalCommandStore
 import io.github.topiautio.blemeshctl.quick.QuickActionService
 
-/** Mesh credentials, the pure black theme, the way to diagnostics and the safety note. Nothing here talks to a light. */
+/** Mesh credentials, the pure black theme, external automation intents, diagnostics and the safety note. Nothing here talks to a light. */
 class SettingsActivity : BaseActivity() {
     private lateinit var meshNameInput: EditText
     private lateinit var passwordInput: EditText
+    private lateinit var externalCommandStore: ExternalCommandStore
+    private lateinit var externalIntentsCheckBox: CheckBox
+    private lateinit var externalTokenText: TextView
+    private lateinit var copyTokenButton: Button
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_settings)
         meshNameInput = findViewById(R.id.meshNameInput)
         passwordInput = findViewById(R.id.passwordInput)
+        externalCommandStore = ExternalCommandStore.create(this)
         // Credentials are read again for every connection, and a session opened with other ones is not reused.
         meshNameInput.setText(controller.settings.meshName)
         passwordInput.setText(controller.settings.password)
@@ -34,9 +44,39 @@ class SettingsActivity : BaseActivity() {
                 applyThemeIfChanged()
             }
         }
+        externalIntentsCheckBox = findViewById(R.id.externalIntentsCheckBox)
+        externalTokenText = findViewById(R.id.externalTokenText)
+        copyTokenButton = findViewById(R.id.copyTokenButton)
+        externalIntentsCheckBox.isChecked = externalCommandStore.enabled
+        externalIntentsCheckBox.setOnCheckedChangeListener { _, checked ->
+            externalCommandStore.setEnabled(checked)
+            renderExternalCommands()
+        }
+        copyTokenButton.setOnClickListener {
+            val token = externalCommandStore.token ?: return@setOnClickListener
+            val clipboard = getSystemService(ClipboardManager::class.java) ?: return@setOnClickListener
+            clipboard.setPrimaryClip(ClipData.newPlainText("blemeshctl-token", token))
+            Toast.makeText(this, R.string.settings_external_token_copied, Toast.LENGTH_SHORT).show()
+        }
+        findViewById<View>(R.id.regenerateTokenButton).setOnClickListener {
+            externalCommandStore.regenerateToken()
+            renderExternalCommands()
+        }
+        renderExternalCommands()
+
         findViewById<View>(R.id.tileLightButton).setOnClickListener { chooseTileLight() }
         findViewById<View>(R.id.diagnosticsButton).setOnClickListener { startActivity(DiagnosticsActivity.intent(this)) }
         findViewById<View>(R.id.backButton).setOnClickListener { finish() }
+    }
+
+    private fun renderExternalCommands() {
+        val token = externalCommandStore.token
+        externalTokenText.text = if (token == null) {
+            getString(R.string.settings_external_token_none)
+        } else {
+            getString(R.string.settings_external_token_label, token)
+        }
+        copyTokenButton.isEnabled = token != null
     }
 
     override fun render(state: ControlState) {
