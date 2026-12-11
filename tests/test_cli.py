@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import io
+import json
 import os
 import tempfile
 import unittest
@@ -11,20 +12,41 @@ from typing import Any, Callable
 from unittest.mock import AsyncMock, patch
 
 from blemeshctl import config
-from blemeshctl.client import BleMeshError, CapturedNotification, DiscoveredLight, StatusCapture
-from blemeshctl.cli import _format_light, build_parser, main, run
+from blemeshctl.client import (
+    BleMeshError,
+    CapturedNotification,
+    DiscoveredLight,
+    InitialConnectionError,
+    StatusCapture,
+    StatusReadError,
+)
+from blemeshctl.cli import (
+    EXIT_ERROR,
+    EXIT_FAILURE,
+    EXIT_INTERRUPTED,
+    EXIT_OK,
+    _format_light,
+    build_parser,
+    main,
+    run,
+)
 from blemeshctl.config import ConfigError
 from blemeshctl.daemon import DaemonError, socket_path_for_address
 from blemeshctl.protocol import (
     COMMAND_ON_OFF,
     COMMAND_RGB,
+    COMMAND_WHITE,
     AdvertisementInfo,
+    LightStatus,
+    TelinkProtocolError,
     off_parameters,
-    parse_status_report,
     on_parameters,
+    parse_status_report,
     rgb_parameters,
+    white_parameters,
 )
 from blemeshctl.script import ScriptError
+from blemeshctl.timers import TimerError
 
 
 DESK = "A4:C1:38:93:1B:72"
@@ -840,3 +862,370 @@ class StateCommandTests(CliTestCase):
         self.returns(parse_status_report(REPLY, 0x0067))
         self.run_cli(["state", "--light", "desk"], self.no_daemon())
         self.assertEqual(self.capture.await_args.args, (DESK,))
+
+
+class JsonOutputTests(CliTestCase):
+    def test_scan_json_lists_lights_with_aliases(self) -> None:
+        config.add_alias("desk", DESK)
+        lights = [
+            DiscoveredLight(object(), AdvertisementInfo(DESK, "BleMesh", 0x0211, 0x0004, 0x01, 0x0067, -50)),
+            DiscoveredLight(object(), AdvertisementInfo(SHELF, None, 0x0211, 0x0005, 0x00, 0x0068, None)),
+        ]
+        with patch("blemeshctl.cli.discover_lights", new=AsyncMock(return_value=lights)):
+            code, stdout, stderr = self.run_cli(["scan", "--json"])
+
+        self.assertEqual((code, stderr), (EXIT_OK, ""))
+        self.assertEqual(
+            json.loads(stdout),
+            [
+                {
+                    "address": DESK,
+                    "name": "BleMesh",
+                    "mesh_uuid": 0x0211,
+                    "mesh_address": 0x0067,
+                    "product_uuid": 0x0004,
+                    "status": 0x01,
+                    "rssi": -50,
+                    "aliases": ["desk"],
+                },
+                {
+                    "address": SHELF,
+                    "name": None,
+                    "mesh_uuid": 0x0211,
+                    "mesh_address": 0x0068,
+                    "product_uuid": 0x0005,
+                    "status": 0x00,
+                    "rssi": None,
+                    "aliases": [],
+                },
+            ],
+        )
+
+    def test_scan_json_empty_outputs_json_array_and_exits_one(self) -> None:
+        with patch("blemeshctl.cli.discover_lights", new=AsyncMock(return_value=[])):
+            code, stdout, stderr = self.run_cli(["scan", "--json"])
+
+        self.assertEqual((code, stderr), (EXIT_FAILURE, ""))
+        self.assertEqual(json.loads(stdout), [])
+
+    def test_scan_json_keeps_stdout_valid_on_corrupt_config(self) -> None:
+        directory = self.root / "config" / "blemeshctl"
+        directory.mkdir(parents=True)
+        (directory / "lights.json").write_text("{oops", encoding="utf-8")
+        light = DiscoveredLight(object(), AdvertisementInfo(DESK, "BleMesh", 0x0211, 0x0004, 0x01, 0x0067, -50))
+        with patch("blemeshctl.cli.discover_lights", new=AsyncMock(return_value=[light])):
+            code, stdout, stderr = self.run_cli(["scan", "--json"])
+
+        self.assertEqual(code, EXIT_OK)
+        self.assertIn("warning", stderr)
+        self.assertEqual(json.loads(stdout)[0]["aliases"], [])
+
+    def test_daemon_status_json_connected_connecting_and_stopped(self) -> None:
+        daemons = FakeDaemons()
+        daemons.request = AsyncMock(
+            return_value={
+                "ok": True,
+                "connected": True,
+                "address": DESK,
+                "mesh_address": 0x0067,
+                "idle_timeout": 60.0,
+            }
+        )
+        code, stdout, stderr = self.run_cli(["daemon", "status", "--address", DESK, "--json"], daemons)
+        self.assertEqual((code, stderr), (EXIT_OK, ""))
+        self.assertEqual(
+            json.loads(stdout),
+            {
+                "running": True,
+                "connected": True,
+                "address": DESK,
+                "mesh_address": 0x0067,
+                "idle_timeout": 60.0,
+                "socket_path": str(socket_path_for_address(DESK)),
+            },
+        )
+
+        daemons.request = AsyncMock(return_value={"ok": True, "connected": False, "idle_timeout": 45.0})
+        code, stdout, stderr = self.run_cli(["daemon", "status", "--json"], daemons)
+        self.assertEqual((code, stderr), (EXIT_OK, ""))
+        self.assertEqual(
+            json.loads(stdout),
+            {
+                "running": True,
+                "connected": False,
+                "address": None,
+                "mesh_address": None,
+                "idle_timeout": 45.0,
+                "socket_path": str(socket_path_for_address(None)),
+            },
+        )
+
+        daemons.request = AsyncMock(side_effect=DaemonError("no keepalive daemon is running"))
+        code, stdout, stderr = self.run_cli(["daemon", "status", "--address", DESK, "--json"], daemons)
+        self.assertEqual((code, stderr), (EXIT_FAILURE, ""))
+        self.assertEqual(
+            json.loads(stdout),
+            {
+                "running": False,
+                "connected": False,
+                "address": None,
+                "mesh_address": None,
+                "idle_timeout": None,
+                "socket_path": str(socket_path_for_address(DESK)),
+            },
+        )
+
+    def test_daemon_stop_rejects_json_flag(self) -> None:
+        with redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as raised:
+            build_parser().parse_args(["daemon", "stop", "--json"])
+        self.assertEqual(raised.exception.code, EXIT_ERROR)
+
+
+class FlashCommandTests(CliTestCase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.info = AdvertisementInfo(DESK, "BleMesh", 0x0211, 0x0004, 1, 0x0067, -50)
+        self.capture = AsyncMock()
+        patcher = patch("blemeshctl.cli.capture_status", new=self.capture)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def make_daemon(self, *, status: dict[str, Any] | None = None) -> tuple[FakeDaemons, list[dict[str, Any]]]:
+        payloads: list[dict[str, Any]] = []
+        daemons = FakeDaemons()
+
+        async def handle(
+            payload: dict[str, Any], *, socket_path: Path | None = None, start_if_needed: bool = True
+        ) -> dict[str, Any]:
+            if payload["type"] == "status":
+                if status is None:
+                    raise DaemonError("no keepalive daemon is running")
+                return status
+            payloads.append(dict(payload))
+            address = payload["address"] or DESK
+            daemons.events.append(("send", address, payload["opcode"], payload["parameters"], socket_path))
+            return {
+                "address": address,
+                "mesh_address": 0x0067,
+                "reused": len(payloads) > 1,
+                "idle_timeout": payload["idle_timeout"],
+            }
+
+        daemons.request = AsyncMock(side_effect=handle)
+        return daemons, payloads
+
+    def test_flash_reads_and_restores_previous_rgb_state(self) -> None:
+        self.capture.return_value = StatusCapture(
+            self.info, LightStatus(source=0x0067, brightness=70, red=0x12, green=0x34, blue=0x56, white=0)
+        )
+        daemons, payloads = self.make_daemon()
+
+        code, stdout, stderr = self.run_cli(["flash", "red", "--address", DESK], daemons)
+
+        self.assertEqual((code, stderr), (EXIT_OK, ""))
+        self.capture.assert_awaited_once()
+        red = rgb_parameters(255, 0, 0, 100).hex()
+        off = off_parameters().hex()
+        restore = rgb_parameters(0x12, 0x34, 0x56, 70).hex()
+        self.assertEqual(
+            [(p["opcode"], p["parameters"]) for p in payloads],
+            [(COMMAND_RGB, red), (COMMAND_ON_OFF, off), (COMMAND_RGB, red), (COMMAND_RGB, restore)],
+        )
+        # Intermediate steps keep the connection alive; the final step releases it.
+        self.assertGreater(payloads[0]["idle_timeout"], 0)
+        self.assertGreater(payloads[1]["idle_timeout"], 0)
+        self.assertGreater(payloads[2]["idle_timeout"], 0)
+        self.assertEqual(payloads[3]["idle_timeout"], 0.0)
+        self.assertEqual(daemons.sleep.await_count, 3)
+        self.assertIn("restored previous state (rgb #123456, brightness 70)", stdout)
+
+    def test_flash_restores_off_and_white_states(self) -> None:
+        self.capture.return_value = StatusCapture(
+            self.info, LightStatus(source=0x0067, brightness=0, red=0, green=0, blue=0, white=0)
+        )
+        daemons, payloads = self.make_daemon()
+        code, stdout, _ = self.run_cli(
+            ["flash", "#00ff00", "--brightness", "50", "--count", "1", "--duration", "250ms", "--address", DESK],
+            daemons,
+        )
+        self.assertEqual(code, EXIT_OK)
+        self.assertEqual(
+            [(p["opcode"], p["parameters"]) for p in payloads],
+            [(COMMAND_RGB, rgb_parameters(0, 255, 0, 50).hex()), (COMMAND_ON_OFF, off_parameters().hex())],
+        )
+        self.assertEqual([call.args[0] for call in daemons.sleep.await_args_list], [0.25])
+        self.assertIn("restored previous state (off)", stdout)
+
+        self.capture.return_value = StatusCapture(
+            self.info, LightStatus(source=0x0067, brightness=60, red=0, green=0, blue=0, white=0xFF)
+        )
+        daemons, payloads = self.make_daemon()
+        code, stdout, _ = self.run_cli(["flash", "blue", "--count", "1", "--address", DESK], daemons)
+        self.assertEqual(code, EXIT_OK)
+        self.assertEqual(
+            [(p["opcode"], p["parameters"]) for p in payloads],
+            [(COMMAND_RGB, rgb_parameters(0, 0, 255, 100).hex()), (COMMAND_WHITE, white_parameters(60).hex())],
+        )
+        self.assertIn("restored previous state (white, brightness 60)", stdout)
+
+    def test_flash_without_address_uses_discovered_light(self) -> None:
+        self.capture.return_value = StatusCapture(
+            self.info, LightStatus(source=0x0067, brightness=0, red=0, green=0, blue=0, white=0)
+        )
+        daemons, payloads = self.make_daemon()
+
+        code, stdout, _ = self.run_cli(["flash", "red", "--count", "1"], daemons)
+
+        self.assertEqual(code, EXIT_OK)
+        self.assertEqual(self.capture.await_args.args, (None,))
+        self.assertEqual([p["address"] for p in payloads], [DESK, DESK])
+        self.assertEqual(daemons.sends()[0][4], socket_path_for_address(DESK))
+        self.assertIn(DESK, stdout)
+
+    def test_flash_does_not_restore_when_previous_state_is_unknown(self) -> None:
+        self.capture.return_value = StatusCapture(self.info, None)
+        daemons, payloads = self.make_daemon()
+
+        code, stdout, _ = self.run_cli(["flash", "red", "--address", DESK], daemons)
+
+        self.assertEqual(code, EXIT_OK)
+        red = rgb_parameters(255, 0, 0, 100).hex()
+        off = off_parameters().hex()
+        self.assertEqual(
+            [(p["opcode"], p["parameters"]) for p in payloads],
+            [(COMMAND_RGB, red), (COMMAND_ON_OFF, off), (COMMAND_RGB, red)],
+        )
+        self.assertEqual(daemons.sleep.await_count, 2)
+        self.assertEqual(payloads[-1]["idle_timeout"], 0.0)
+        self.assertIn("Previous state is unknown (no status reply)", stdout)
+        self.assertNotIn("restored", stdout)
+
+    def test_flash_continues_without_restore_on_status_read_error(self) -> None:
+        self.capture.side_effect = StatusReadError("status read failed: unsupported")
+        daemons, payloads = self.make_daemon()
+
+        code, stdout, _ = self.run_cli(["flash", "red", "--count", "1", "--address", DESK], daemons)
+
+        self.assertEqual(code, EXIT_OK)
+        self.assertEqual(len(payloads), 1)
+        self.assertIn("Previous state could not be read", stdout)
+
+    def test_flash_skips_state_read_and_preserves_timeout_when_daemon_is_active(self) -> None:
+        daemons, payloads = self.make_daemon(
+            status={"ok": True, "connected": True, "address": DESK, "mesh_address": 0x0067, "idle_timeout": 90.0}
+        )
+
+        code, stdout, _ = self.run_cli(["flash", "red", "--count", "1", "--address", DESK], daemons)
+
+        self.assertEqual(code, EXIT_OK)
+        self.capture.assert_not_awaited()
+        self.assertEqual(len(payloads), 1)
+        self.assertEqual(payloads[0]["idle_timeout"], 90.0)
+        self.assertIn("keepalive daemon holds the connection", stdout)
+
+    def test_flash_no_restore_and_explicit_keepalive(self) -> None:
+        daemons, payloads = self.make_daemon()
+
+        code, stdout, _ = self.run_cli(
+            ["flash", "green", "--count", "1", "--no-restore", "--keepalive-seconds", "30", "--address", DESK],
+            daemons,
+        )
+
+        self.assertEqual(code, EXIT_OK)
+        self.capture.assert_not_awaited()
+        self.assertEqual(len(payloads), 1)
+        self.assertEqual(payloads[0]["idle_timeout"], 30.0)
+        self.assertNotIn("unknown", stdout)
+
+    def test_flash_wait_for_connection_retries_initial_status_read(self) -> None:
+        self.capture.side_effect = [
+            InitialConnectionError("not advertising"),
+            StatusCapture(self.info, LightStatus(source=0x0067, brightness=0, red=0, green=0, blue=0, white=0)),
+        ]
+        daemons, payloads = self.make_daemon()
+
+        code, stdout, _ = self.run_cli(
+            ["flash", "red", "--count", "1", "--address", DESK, "--wait-for-connection"], daemons
+        )
+
+        self.assertEqual(code, EXIT_OK)
+        self.assertEqual(self.capture.await_count, 2)
+        self.assertEqual(len(payloads), 2)
+        self.assertIn(f"Waiting for {DESK}", stdout)
+
+    def test_flash_on_group_flashes_without_restoring(self) -> None:
+        config.add_alias("desk", DESK)
+        config.add_alias("shelf", SHELF)
+        config.add_group("office", ["desk", "shelf"])
+        mesh = FakeMesh([[advertised(DESK, -50), advertised(SHELF, -40)]])
+        arguments = build_parser().parse_args(["flash", "red", "--count", "2", "--light", "office"])
+        stdout, stderr = io.StringIO(), io.StringIO()
+        with (
+            patch("blemeshctl.cli.request_daemon", new=mesh.request),
+            patch("blemeshctl.cli.discover_lights", new=mesh.discover),
+            patch("blemeshctl.cli.asyncio.sleep", new=mesh.sleep),
+            redirect_stdout(stdout),
+            redirect_stderr(stderr),
+        ):
+            code = asyncio.run(run(arguments))
+
+        self.assertEqual((code, stderr.getvalue()), (EXIT_OK, ""))
+        self.capture.assert_not_awaited()
+        self.assertEqual(len(mesh.sends()), 6)  # 3 steps (red, off, red) x 2 members
+        self.assertIn("Group office: previous state is unknown; flashing without restoring.", stdout.getvalue())
+
+    def test_flash_validates_arguments_before_touching_bluetooth(self) -> None:
+        daemons, _ = self.make_daemon()
+        with self.assertRaises(TelinkProtocolError):
+            self.run_cli(["flash", "notacolor", "--address", DESK], daemons)
+        with self.assertRaisesRegex(BleMeshError, "--count"):
+            self.run_cli(["flash", "red", "--count", "0", "--address", DESK], daemons)
+        with self.assertRaisesRegex(BleMeshError, "--state-timeout"):
+            self.run_cli(["flash", "red", "--state-timeout", "0", "--address", DESK], daemons)
+        with self.assertRaisesRegex(TelinkProtocolError, "brightness"):
+            self.run_cli(["flash", "red", "--brightness", "0", "--address", DESK], daemons)
+        self.capture.assert_not_awaited()
+        daemons.request.assert_not_awaited()
+
+
+class ExitCodeTests(CliTestCase):
+    def invoke_main(self, argv: list[str], side_effect: Any) -> tuple[int, str, str]:
+        stdout, stderr = io.StringIO(), io.StringIO()
+        with (
+            patch("sys.argv", ["blemeshctl", *argv]),
+            patch("blemeshctl.cli.run", new=AsyncMock(side_effect=side_effect)),
+            redirect_stdout(stdout),
+            redirect_stderr(stderr),
+            self.assertRaises(SystemExit) as raised,
+        ):
+            main()
+        return int(raised.exception.code), stdout.getvalue(), stderr.getvalue()
+
+    def test_main_maps_outcomes_and_errors_to_stable_exit_codes(self) -> None:
+        self.assertEqual(self.invoke_main(["alias", "list"], lambda _args: EXIT_OK)[0], 0)
+        self.assertEqual(self.invoke_main(["scan"], lambda _args: EXIT_FAILURE)[0], 1)
+
+        for error in (
+            BleMeshError("bluetooth failed"),
+            ConfigError("bad config"),
+            DaemonError("daemon failed"),
+            ScriptError("bad script"),
+            TelinkProtocolError("bad protocol"),
+            TimerError("bad timer"),
+        ):
+            with self.subTest(error=type(error).__name__):
+                code, _, stderr = self.invoke_main(["alias", "list"], error)
+                self.assertEqual(code, EXIT_ERROR)
+                self.assertEqual(stderr, f"blemeshctl: error: {error}\n")
+
+        code, _, stderr = self.invoke_main(["alias", "list"], KeyboardInterrupt())
+        self.assertEqual(code, EXIT_INTERRUPTED)
+        self.assertEqual(stderr, "blemeshctl: interrupted\n")
+
+        with (
+            patch("sys.argv", ["blemeshctl", "--unknown-flag"]),
+            redirect_stderr(io.StringIO()),
+            self.assertRaises(SystemExit) as raised,
+        ):
+            main()
+        self.assertEqual(raised.exception.code, EXIT_ERROR)

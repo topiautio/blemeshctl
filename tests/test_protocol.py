@@ -4,6 +4,7 @@ import unittest
 
 from blemeshctl.protocol import (
     COMMAND_ON_OFF,
+    NAMED_COLORS,
     LoginRejectedError,
     TelinkProtocolError,
     build_command_frame,
@@ -13,9 +14,10 @@ from blemeshctl.protocol import (
     derive_session_key,
     describe_notification,
     encrypt_command_frame,
-    parse_status_report,
     java_aes_encrypt,
     parse_advertisement,
+    parse_color,
+    parse_status_report,
     rgb_parameters,
     white_parameters,
 )
@@ -196,6 +198,17 @@ class CommandTests(unittest.TestCase):
         for brightness in (0, 101):
             with self.subTest(brightness=brightness), self.assertRaises(TelinkProtocolError):
                 white_parameters(brightness)
+
+
+    def test_parse_color_accepts_names_and_hex(self) -> None:
+        self.assertEqual(parse_color("red"), (255, 0, 0))
+        self.assertEqual(parse_color("  Blue "), (0, 0, 255))
+        self.assertEqual(parse_color("00ff00"), (0, 255, 0))
+        self.assertEqual(parse_color("#123456"), (0x12, 0x34, 0x56))
+        for name, rgb in NAMED_COLORS.items():
+            self.assertEqual(parse_color(name), rgb)
+        with self.assertRaisesRegex(TelinkProtocolError, "unknown colour 'chartreuse'"):
+            parse_color("chartreuse")
 
 
 if __name__ == "__main__":

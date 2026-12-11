@@ -39,6 +39,20 @@ class LoginRejectedError(TelinkProtocolError):
 LOGIN_REJECTED_MESSAGE = "the light rejected the mesh name or password"
 
 
+NAMED_COLORS: dict[str, tuple[int, int, int]] = {
+    "red": (255, 0, 0),
+    "green": (0, 255, 0),
+    "blue": (0, 0, 255),
+    "yellow": (255, 255, 0),
+    "orange": (255, 136, 0),
+    "cyan": (0, 255, 255),
+    "magenta": (255, 0, 255),
+    "purple": (128, 0, 255),
+    "pink": (255, 105, 180),
+    "white": (255, 255, 255),
+}
+
+
 def parse_rgb(value: str) -> tuple[int, int, int]:
     """Parse a conventional ``RRGGBB`` or ``#RRGGBB`` colour value."""
 
@@ -49,6 +63,21 @@ def parse_rgb(value: str) -> tuple[int, int, int]:
         return int(value[0:2], 16), int(value[2:4], 16), int(value[4:6], 16)
     except ValueError as exc:
         raise TelinkProtocolError("RGB colour must contain only hexadecimal digits") from exc
+
+
+def parse_color(value: str) -> tuple[int, int, int]:
+    """Parse a named colour (such as ``red``) or a six-digit hex RGB value."""
+
+    named = NAMED_COLORS.get(value.strip().lower())
+    if named is not None:
+        return named
+    try:
+        return parse_rgb(value)
+    except TelinkProtocolError as exc:
+        names = ", ".join(NAMED_COLORS)
+        raise TelinkProtocolError(
+            f"unknown colour {value!r}; use a colour name ({names}) or six hexadecimal digits"
+        ) from exc
 
 
 @dataclass(frozen=True)

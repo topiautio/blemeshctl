@@ -6,13 +6,17 @@ from contextlib import contextmanager
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
+from bleak import BleakError
+
 from blemeshctl.client import (
     COMMAND_UUID,
     PAIR_UUID,
     BleMeshController,
+    BleMeshError,
     BleMeshSession,
     DiscoveredLight,
     LightUnavailableError,
+    discover_lights,
     select_light,
 )
 from blemeshctl.protocol import (
@@ -204,6 +208,18 @@ class ControllerTests(unittest.TestCase):
                 with self.assertRaisesRegex(TelinkProtocolError, message):
                     asyncio.run(send(mesh_address))
                 select_light.assert_not_awaited()
+
+
+    def test_scan_errors_are_wrapped_as_blemesh_error(self) -> None:
+        with patch("blemeshctl.client.BleakScanner.discover", new=AsyncMock(side_effect=BleakError("adapter off"))):
+            with self.assertRaisesRegex(BleMeshError, "Bluetooth scan failed: adapter off"):
+                asyncio.run(discover_lights(1.0))
+        with patch(
+            "blemeshctl.client.BleakScanner.find_device_by_filter",
+            new=AsyncMock(side_effect=OSError("D-Bus down")),
+        ):
+            with self.assertRaisesRegex(BleMeshError, "Bluetooth scan failed: D-Bus down"):
+                asyncio.run(select_light("A4:C1:38:93:1B:72", 1.0))
 
 
 if __name__ == "__main__":
