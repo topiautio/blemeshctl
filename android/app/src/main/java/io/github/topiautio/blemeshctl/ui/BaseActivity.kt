@@ -25,6 +25,7 @@ import io.github.topiautio.blemeshctl.R
 import io.github.topiautio.blemeshctl.control.AndroidBluetoothAccess
 import io.github.topiautio.blemeshctl.control.ControlHub
 import io.github.topiautio.blemeshctl.control.ControlState
+import io.github.topiautio.blemeshctl.control.ControlTarget
 import io.github.topiautio.blemeshctl.control.LightController
 import io.github.topiautio.blemeshctl.control.SharedPreferencesControlStore
 import kotlin.math.roundToInt
@@ -108,8 +109,8 @@ abstract class BaseActivity : Activity() {
 
     /** Draw [state]. Called whenever it changes while the screen is started. */
     protected open fun render(state: ControlState) {
-        val running = state.work?.takeIf { it.program }
-        if (running != null) {
+        val runningProgram = state.work?.takeIf { it.program }
+        if (runningProgram != null) {
             window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         } else {
             window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -121,11 +122,12 @@ abstract class BaseActivity : Activity() {
         statusText?.setTextColor(getColor(if (status?.error == true) R.color.warning_text else R.color.text_primary))
         statusRow?.visibility = if (status != null) View.VISIBLE else View.GONE
         progress?.visibility = if (state.busy || state.connecting.isNotEmpty()) View.VISIBLE else View.INVISIBLE
-        workRow?.visibility = if (running != null) View.VISIBLE else View.GONE
-        if (running != null) {
-            workText?.text = getString(R.string.work_running, running.title, controller.displayName(running.target))
+        val stoppable = runningProgram ?: state.work?.takeIf { state.canSupersede }
+        workRow?.visibility = if (stoppable != null) View.VISIBLE else View.GONE
+        if (stoppable != null) {
+            workText?.text = getString(R.string.work_running, stoppable.title, controller.displayName(stoppable.target))
         }
-        bar.visibility = if (status != null || running != null) View.VISIBLE else View.GONE
+        bar.visibility = if (status != null || stoppable != null) View.VISIBLE else View.GONE
     }
 
     /**
@@ -158,9 +160,10 @@ abstract class BaseActivity : Activity() {
         return true
     }
 
-    /** No other command, script or scene is running and Bluetooth can be used; otherwise say why. */
-    protected fun readyToSend(): Boolean {
-        if (controller.state.busy) {
+    /** No blocking work is running and Bluetooth can be used; otherwise say why. */
+    protected fun readyToSend(target: ControlTarget? = null): Boolean {
+        val blocked = if (target != null) controller.state.isLockedFor(target) else controller.state.busy
+        if (blocked) {
             controller.postStatus(getString(R.string.timer_busy))
             return false
         }

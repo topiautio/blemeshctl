@@ -123,7 +123,7 @@ class TargetActivity : BaseActivity() {
     override fun render(state: ControlState) {
         super.render(state)
         val current = target
-        val busy = state.busy
+        val locked = state.isLockedFor(current)
         when (current) {
             is ControlTarget.Light -> renderLight(state, current.address.uppercase(Locale.ROOT))
             is ControlTarget.Group -> {
@@ -152,10 +152,10 @@ class TargetActivity : BaseActivity() {
             audioReactiveButton,
             editGroupButton,
             deleteGroupButton,
-        ).forEach { it.isEnabled = !busy }
-        colourHex.setEnabled(!busy)
-        for (index in 0 until modeGroup.childCount) modeGroup.getChildAt(index).isEnabled = !busy
-        renderScenes(state.scenes, busy)
+        ).forEach { it.isEnabled = !locked }
+        colourHex.setEnabled(!locked)
+        for (index in 0 until modeGroup.childCount) modeGroup.getChildAt(index).isEnabled = !locked
+        renderScenes(state.scenes, locked)
     }
 
     private fun renderLight(state: ControlState, address: String) {
@@ -170,7 +170,7 @@ class TargetActivity : BaseActivity() {
         reportedText.text = reported
         reportedText.visibility = if (reported != null) View.VISIBLE else View.GONE
         readStateButton.visibility = View.VISIBLE
-        readStateButton.isEnabled = !state.busy && status != LinkStatus.TIMER
+        readStateButton.isEnabled = !state.isLockedFor(target) && status != LinkStatus.TIMER
         detailsText.text = state.light(address)?.info?.details() ?: getString(R.string.light_details_pending, address)
     }
 
@@ -380,7 +380,7 @@ class TargetActivity : BaseActivity() {
     }
 
     private fun applyScene(scene: Scene) {
-        if (!readyToSend()) return
+        if (!readyToSend(target)) return
         controller.applyScene(target, scene)
     }
 
@@ -396,7 +396,7 @@ class TargetActivity : BaseActivity() {
     }
 
     private fun send(command: QuickCommand) {
-        if (!readyToSend()) return
+        if (!readyToSend(target)) return
         controller.send(target, command)
     }
 
@@ -546,7 +546,7 @@ class TargetActivity : BaseActivity() {
         controller.settings.brightness = evaluated.brightness
         brightnessSeek.progress = evaluated.brightness
         updateBrightnessLabel()
-        if (readyToSend()) {
+        if (readyToSend(target)) {
             controller.send(
                 target,
                 QuickCommand.Colour(evaluated.rgb.red, evaluated.rgb.green, evaluated.rgb.blue, evaluated.brightness),

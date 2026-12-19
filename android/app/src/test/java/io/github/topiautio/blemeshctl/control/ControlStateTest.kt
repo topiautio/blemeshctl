@@ -2,7 +2,9 @@ package io.github.topiautio.blemeshctl.control
 
 import io.github.topiautio.blemeshctl.library.LightGroup
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 private const val A = "02:00:00:00:00:0A"
@@ -58,5 +60,26 @@ class ControlStateTests {
         assertEquals(ControlTarget.Light(A).key, ControlTarget.Light(A.lowercase()).key)
         assertEquals(ControlTarget.Group("Desk").key, ControlTarget.Group(" desk").key)
         assertNotEquals(ControlTarget.Light(A).key, ControlTarget.Group(A).key)
+    }
+
+    @Test
+    fun connectingSingleLightOnlyLocksItsOwnTarget() {
+        val connectingA = state.copy(
+            busy = true,
+            connecting = setOf(A),
+            work = RunningWork(ControlTarget.Light(A), "Päälle", program = false),
+        )
+        assertTrue(connectingA.canSupersede)
+        assertTrue(connectingA.isLockedFor(ControlTarget.Light(A)))
+        assertFalse(connectingA.isLockedFor(ControlTarget.Light(B)))
+        assertFalse(connectingA.isLockedFor(ControlTarget.Group("All")))
+
+        val writingA = connectingA.copy(connecting = emptySet())
+        assertFalse(writingA.canSupersede)
+        assertTrue(writingA.isLockedFor(ControlTarget.Light(B)))
+
+        val runningScript = connectingA.copy(work = RunningWork(ControlTarget.Light(A), "Skripti", program = true))
+        assertFalse(runningScript.canSupersede)
+        assertTrue(runningScript.isLockedFor(ControlTarget.Light(B)))
     }
 }
