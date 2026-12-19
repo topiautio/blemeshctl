@@ -66,6 +66,7 @@ private class FakeLink(private val name: String, private val bench: Bench) : Lig
         cachedInfo: AdvertisementInfo?,
         credentials: MeshCredentials,
     ): ConnectionReceipt {
+        bench.connectGates[address]?.await()
         val reused = open(address, credentials)
         return ConnectionReceipt(info(address).copy(rssi = bench.receiptRssi), reused, cachedInfo != null)
     }
@@ -99,8 +100,8 @@ private class FakeLink(private val name: String, private val bench: Bench) : Lig
     }
 
     private fun open(address: String, credentials: MeshCredentials): Boolean {
-        bench.credentials += credentials
         if (connectedAddress == address) return true
+        bench.credentials += credentials
         connectedAddress = null
         bench.connectFailures[address]?.let { throw it }
         connectedAddress = address
@@ -189,6 +190,9 @@ private class Bench {
 
     /** While set, every write waits for it. */
     var gate: CompletableDeferred<Unit>? = null
+
+    /** While set for an address, [FakeLink.connect] waits on it to simulate an unreachable light. */
+    val connectGates = mutableMapOf<String, CompletableDeferred<Unit>>()
     val store = FakeStore()
     val bluetooth = FakeBluetooth()
     val scanner = FakeScanner()
@@ -862,6 +866,60 @@ class LightControllerTests {
         assertEquals(listOf("main open A", "main send A 0xf1", "main send A 0xf1"), bench.events)
         assertEquals(2, latencies.size)
         assertEquals(false, controller.state.busy)
+    }
+
+    @Test
+    fun aStuckConnectionToOneLightDoesNotLockOtherLights() = runTest {
+        val bench = Bench()
+        bench.connectGates[A] = CompletableDeferred()
+        val controller = bench.controller(this)
+
+        controller.send(ControlTarget.Light(A), QuickCommand.On)
+        runCurrent()
+        assertTrue(controller.state.canSupersede)
+        assertTrue(controller.state.isLockedFor(ControlTarget.Light(A)))
+        assertFalse(controller.state.isLockedFor(ControlTarget.Light(B)))
+
+        controller.send(ControlTarget.Light(B), QuickCommand.On)
+        advanceUntilIdle()
+
+        assertEquals(listOf("main open B", "main send B on"), bench.events)
+        assertEquals(SentOutcome.ACKNOWLEDGED, controller.state.sent(ControlTarget.Light(B))?.outcome)
+        assertNull(controller.state.sent(ControlTarget.Light(A)))
+        assertTrue(controller.state.connecting.isEmpty())
+        assertFalse(controller.state.busy)
+    }
+
+    @Test
+    fun stoppingAStuckConnectionUnlocksTheApp() = runTest {
+        val bench = Bench()
+        bench.connectGates[A] = CompletableDeferred()
+        val controller = bench.controller(this)
+
+        controller.send(ControlTarget.Light(A), QuickCommand.On)
+        runCurrent()
+        assertTrue(controller.state.canSupersede)
+
+        controller.stopProgram()
+        advanceUntilIdle()
+
+        assertFalse(controller.state.busy)
+        assertTrue(controller.state.connecting.isEmpty())
+        assertEquals("Yhdistäminen valoon $A pysäytettiin.", controller.state.status?.text)
+    }
+
+    @Test
+    fun rgbWhiteAndWhiteLedHaveDistinctLabels() = runTest {
+        val bench = Bench()
+        val controller = bench.controller(this)
+
+        controller.send(ControlTarget.Light(A), QuickCommand.Colour(255, 255, 255, 80))
+        advanceUntilIdle()
+        assertEquals("RGB-valkoinen 80 %", controller.state.sent(ControlTarget.Light(A))?.label)
+
+        controller.send(ControlTarget.Light(A), QuickCommand.White(80))
+        advanceUntilIdle()
+        assertEquals("Valkoinen (LED) 80 %", controller.state.sent(ControlTarget.Light(A))?.label)
     }
 }
 

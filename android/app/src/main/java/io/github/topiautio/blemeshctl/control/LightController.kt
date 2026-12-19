@@ -306,13 +306,19 @@ class LightController(
     }
 
     fun stopProgram() {
-        val running = programJob ?: return
-        running.cancel(CancellationException("stopped by user"))
-        scope.launch {
-            runCatching { mainLink?.disconnect() }
-            groupLinks.values.toList().forEach { runCatching { it.disconnect() } }
-            notifyChanged()
+        val running = programJob
+        if (running != null) {
+            running.cancel(CancellationException("stopped by user"))
+            scope.launch {
+                runCatching { mainLink?.disconnect() }
+                groupLinks.values.toList().forEach { runCatching { it.disconnect() } }
+                notifyChanged()
+            }
+            return
         }
+        val connectingOp = operationJob?.takeIf { state.canSupersede } ?: return
+        connectingOp.cancel(CancellationException("stopped by user"))
+        notifyChanged()
     }
 
     private fun runProgram(target: ControlTarget, program: List<ScriptStep>, texts: ProgramTexts) {
@@ -328,24 +334,47 @@ class LightController(
     private fun sendToLight(target: ControlTarget.Light, command: CommandSpec) {
         val link = mainLink ?: return
         val address = target.address.uppercase(Locale.ROOT)
-        if (busy || !readyOrExplain()) return
+        if (!canStartFor(target) || !readyOrExplain()) return
+        val previous = supersedeConnecting(target)
         val credentials = credentials()
         cancelWarmConnection()
         warmHeld = false
         releaseGroupLinks()
-        if (link.connectedAddress?.uppercase(Locale.ROOT) != address) connecting += address
+        val alreadyConnected = previous == null && link.connectedAddress?.uppercase(Locale.ROOT) == address
+        if (!alreadyConnected) connecting += address
         startOperation(RunningWork(target, command.label, program = false)) {
             try {
+                previous?.let { runCatching { it.join() } }
                 postStatus("Avataan tarvittaessa yhteys ja lähetetään komento: ${command.description}…")
-                val receipt = link.send(address, lightInfo[address], credentials, command.opcode, command.parameters)
+                val connectReceipt = if (alreadyConnected) {
+                    null
+                } else {
+                    link.connect(address, lightInfo[address], credentials).also {
+                        connecting -= address
+                        notifyChanged()
+                    }
+                }
+                val receipt = link.send(
+                    address,
+                    connectReceipt?.info ?: lightInfo[address],
+                    credentials,
+                    command.opcode,
+                    command.parameters,
+                )
                 learn(receipt.info, remember = true)
                 record(target, SentState(command.label, command.rgb, SentOutcome.ACKNOWLEDGED, 1, 1, clock()))
-                val kind = connectionKind(receipt.reusedConnection, receipt.connectedDirectlyFromCache)
+                val kind = connectionKind(
+                    connectReceipt?.reusedConnection ?: receipt.reusedConnection,
+                    connectReceipt?.connectedDirectlyFromCache ?: receipt.connectedDirectlyFromCache,
+                )
                 postStatus(
                     "Komento '${command.description}' kirjoitettiin valolle ${displayName(address)} ($kind). " +
                         "Fyysistä lopputilaa ei voida vahvistaa Androidin GATT-kuittauksesta.",
                 )
             } catch (exception: CancellationException) {
+                if (operationJob == coroutineContext[Job]) {
+                    postStatus("Yhdistäminen valoon ${displayName(address)} pysäytettiin.")
+                }
                 throw exception
             } catch (exception: Exception) {
                 if (exception is InitialConnectionException) unreachable += address
@@ -364,20 +393,31 @@ class LightController(
     fun readStatus(target: ControlTarget.Light) {
         val link = mainLink ?: return
         val address = target.address.uppercase(Locale.ROOT)
-        if (busy || !readyOrExplain()) return
+        if (!canStartFor(target) || !readyOrExplain()) return
         if (address in timers.lockedAddresses()) {
             postStatus("Ajastin pitää valoa ${displayName(address)} varattuna, joten sen tilaa ei voi nyt lukea.")
             return
         }
+        val previous = supersedeConnecting(target)
         val credentials = credentials()
         cancelWarmConnection()
         warmHeld = false
         releaseGroupLinks()
-        if (link.connectedAddress?.uppercase(Locale.ROOT) != address) connecting += address
+        val alreadyConnected = previous == null && link.connectedAddress?.uppercase(Locale.ROOT) == address
+        if (!alreadyConnected) connecting += address
         startOperation(RunningWork(target, "Tilan luku", program = false)) {
             try {
+                previous?.let { runCatching { it.join() } }
                 postStatus("Kysytään valon ${displayName(address)} tilaa…")
-                val reading = link.readStatus(address, lightInfo[address], credentials)
+                val connectReceipt = if (alreadyConnected) {
+                    null
+                } else {
+                    link.connect(address, lightInfo[address], credentials).also {
+                        connecting -= address
+                        notifyChanged()
+                    }
+                }
+                val reading = link.readStatus(address, connectReceipt?.info ?: lightInfo[address], credentials)
                 learn(reading.info, remember = true)
                 reported[address] = ReportedState(reading.status, clock())
                 postStatus(
@@ -388,6 +428,9 @@ class LightController(
                     },
                 )
             } catch (exception: CancellationException) {
+                if (operationJob == coroutineContext[Job]) {
+                    postStatus("Yhdistäminen valoon ${displayName(address)} pysäytettiin.")
+                }
                 throw exception
             } catch (exception: Exception) {
                 if (exception is InitialConnectionException) unreachable += address
@@ -402,13 +445,15 @@ class LightController(
     private fun runSingleProgram(target: ControlTarget.Light, program: List<ScriptStep>, texts: ProgramTexts) {
         val link = mainLink ?: return
         val address = target.address.uppercase(Locale.ROOT)
-        if (busy || !readyOrExplain()) return
+        if (!canStartFor(target) || !readyOrExplain()) return
+        val previous = supersedeConnecting(target)
         val credentials = credentials()
         cancelWarmConnection()
         warmHeld = false
         releaseGroupLinks()
         startProgram(RunningWork(target, texts.label, program = true)) {
             try {
+                previous?.let { runCatching { it.join() } }
                 postStatus("${texts.started} Ensimmäinen yhteys avataan tarvittaessa…")
                 BleMeshScript.execute(
                     program,
@@ -480,13 +525,15 @@ class LightController(
         target: ControlTarget,
     ) {
         val main = mainLink ?: return
-        if (busy || !readyOrExplain()) return
+        if (!canStartFor(target) || !readyOrExplain()) return
+        val previous = supersedeConnecting(target)
         val credentials = credentials()
         cancelWarmConnection()
         warmHeld = false
         startProgram(RunningWork(target, label, program = true)) {
             var runner: GroupRunner? = null
             try {
+                previous?.let { runCatching { it.join() } }
                 // Each member gets its own link; the single-light connection would duplicate one.
                 main.disconnect()
                 releaseGroupLinks(keep = group.members.toSet())
@@ -556,10 +603,11 @@ class LightController(
         onSent: (Long) -> Unit = {},
         onError: (Throwable) -> Unit = {},
     ): Boolean {
-        if (busy || !readyOrExplain()) return false
+        if (!canStartFor(target) || !readyOrExplain()) return false
         return when (target) {
             is ControlTarget.Light -> {
                 val link = mainLink ?: return false
+                val previous = supersedeConnecting(target)
                 val address = target.address.uppercase(Locale.ROOT)
                 val credentials = credentials()
                 cancelWarmConnection()
@@ -570,6 +618,7 @@ class LightController(
                     var lastRgb: Int? = null
                     var lastLabel = title
                     try {
+                        previous?.let { runCatching { it.join() } }
                         postStatus("$title käynnistetään…")
                         for (cmd in commands) {
                             val t0 = clock()
@@ -609,6 +658,7 @@ class LightController(
             is ControlTarget.Group -> {
                 val main = mainLink ?: return false
                 val group = groupOrExplain(target) ?: return false
+                val previous = supersedeConnecting(target)
                 val credentials = credentials()
                 cancelWarmConnection()
                 warmHeld = false
@@ -618,6 +668,7 @@ class LightController(
                     var lastRgb: Int? = null
                     var lastLabel = title
                     try {
+                        previous?.let { runCatching { it.join() } }
                         main.disconnect()
                         releaseGroupLinks(keep = group.members.toSet())
                         locateGroupMembers(group)
@@ -976,6 +1027,22 @@ class LightController(
         lastUsed?.let { connecting -= it }
     }
 
+    private fun canStartFor(target: ControlTarget): Boolean = !state.isLockedFor(target)
+
+    /**
+     * Cancel a pending single-light connection attempt for another target so it does not lock out
+     * other lights while waiting for an unreachable device.
+     */
+    private fun supersedeConnecting(target: ControlTarget): Job? {
+        if (!state.canSupersede || work?.target == target) return null
+        val previous = operationJob ?: return null
+        operationJob = null
+        work = null
+        connecting.clear()
+        previous.cancel(CancellationException("superseded"))
+        return previous
+    }
+
     /**
      * Start a scan, command, disconnect or timer hand-over; [busy] stays true until [block] ends.
      *
@@ -1193,18 +1260,21 @@ class LightController(
     private fun describe(command: QuickCommand): CommandSpec = when (command) {
         QuickCommand.On -> CommandSpec(TelinkProtocol.COMMAND_ON_OFF, TelinkProtocol.onParameters(), "päälle", "Päälle", null)
         QuickCommand.Off -> CommandSpec(TelinkProtocol.COMMAND_ON_OFF, TelinkProtocol.offParameters(), "pois", "Pois", null)
-        is QuickCommand.Colour -> CommandSpec(
-            TelinkProtocol.COMMAND_RGB,
-            TelinkProtocol.rgbParameters(command.red, command.green, command.blue, command.brightness),
-            "väri #${hex(command.red)}${hex(command.green)}${hex(command.blue)}, kirkkaus ${command.brightness} %",
-            "Väri ${command.brightness} %",
-            (command.red shl 16) or (command.green shl 8) or command.blue,
-        )
+        is QuickCommand.Colour -> {
+            val isRgbWhite = command.red == 255 && command.green == 255 && command.blue == 255
+            CommandSpec(
+                TelinkProtocol.COMMAND_RGB,
+                TelinkProtocol.rgbParameters(command.red, command.green, command.blue, command.brightness),
+                "RGB-väri #${hex(command.red)}${hex(command.green)}${hex(command.blue)}, kirkkaus ${command.brightness} %",
+                if (isRgbWhite) "RGB-valkoinen ${command.brightness} %" else "Väri ${command.brightness} %",
+                (command.red shl 16) or (command.green shl 8) or command.blue,
+            )
+        }
         is QuickCommand.White -> CommandSpec(
             TelinkProtocol.COMMAND_WHITE,
             TelinkProtocol.whiteParameters(command.brightness),
-            "valkoinen, kirkkaus ${command.brightness} %",
-            "Valkoinen ${command.brightness} %",
+            "valkoinen (LED), kirkkaus ${command.brightness} %",
+            "Valkoinen (LED) ${command.brightness} %",
             WHITE_SWATCH,
         )
     }

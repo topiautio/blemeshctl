@@ -234,7 +234,7 @@ object ExternalIntentParser {
             ?: return ExternalParseResult.Rejected(RejectReason.INVALID_PARAMETERS, "Kirkkauden on oltava 1–100.")
         return ExternalParseResult.Authorized(
             QuickAction.White(target, brightness),
-            "Valkoinen ($brightness %)",
+            "Valkoinen (LED) ($brightness %)",
         )
     }
 

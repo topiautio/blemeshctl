@@ -146,7 +146,7 @@ class MainActivity : BaseActivity() {
     }
 
     private fun send(target: ControlTarget, command: QuickCommand) {
-        if (!readyToSend()) return
+        if (!readyToSend(target)) return
         controller.send(target, command)
     }
 
@@ -209,8 +209,9 @@ class MainActivity : BaseActivity() {
             if (rgb != null && rgb != swatchRgb) sentSwatch.background = swatch(rgb, 6)
             swatchRgb = rgb
 
-            onButton.isEnabled = !state.busy
-            offButton.isEnabled = !state.busy
+            val locked = state.isLockedFor(target)
+            onButton.isEnabled = !locked
+            offButton.isEnabled = !locked
         }
 
         /** Status updates come often; leave a text alone when it has not changed. */

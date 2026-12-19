@@ -127,6 +127,17 @@ data class ControlState(
 
     fun sent(target: ControlTarget): SentState? = sent[target.key]
 
+    /**
+     * A single-light command or status read is still trying to connect, so nothing has been
+     * written yet and controls for other targets stay unlocked.
+     */
+    val canSupersede: Boolean
+        get() = busy && work != null && !work.program && connecting.isNotEmpty()
+
+    /** Whether controls for [target] should wait for the current work to finish. */
+    fun isLockedFor(target: ControlTarget): Boolean =
+        busy && (!canSupersede || work?.target == target)
+
     fun linkStatus(address: String): LinkStatus = when (address.uppercase(Locale.ROOT)) {
         in timerLocked -> LinkStatus.TIMER
         in connecting -> LinkStatus.CONNECTING
